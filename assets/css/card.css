@@ -443,11 +443,165 @@ body {
   background: rgba(15, 27, 62, 0.88);
 }
 
+/* =========================================================
+   Interactive Toast, Wish & Fortune Glass Popovers
+   ========================================================= */
+.fx-toast {
+  position: absolute;
+  top: max(15px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  padding: 7px 15px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #fef08a;
+  background: rgba(8, 15, 36, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(253, 224, 71, 0.30);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+.fx-toast.is-hidden {
+  transform: translate(-50%, -8px);
+}
+
+.modal-popover {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+  right: 14px;
+  z-index: 22;
+  width: 360px;
+  max-width: calc(100% - 28px);
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-popover.is-hidden {
+  transform: translateY(-10px) scale(0.98);
+}
+
+@media (max-width: 860px) {
+  .fx-toast {
+    top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+  }
+  .modal-popover {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 28px);
+    max-width: 440px;
+  }
+  .modal-popover.is-hidden {
+    transform: translate(-50%, -10px) scale(0.98);
+  }
+}
+
+.popover-glass {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(9, 16, 38, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(164, 198, 255, 0.28);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.56);
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.popover-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #fef08a;
+}
+
+.wish-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.wish-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 184, 255, 0.28);
+  background: rgba(5, 10, 24, 0.88);
+  color: #f8fafc;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.wish-input:focus {
+  border-color: rgba(253, 224, 71, 0.65);
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.16);
+}
+
+.wish-send-btn {
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(254, 240, 138, 0.45);
+  background: linear-gradient(135deg, #22c55e, #eab308);
+  color: #051109;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 100ms ease, filter 140ms ease;
+}
+
+.wish-send-btn:hover {
+  filter: brightness(1.07);
+}
+.wish-send-btn:active {
+  transform: scale(0.96);
+}
+
+.fortune-text {
+  margin: 0 0 14px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #f1f5f9;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fortune-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 @media (max-width: 560px) {
   .pill-divider,
   #btn-sound-mode,
-  #btn-toggle-note {
+  #btn-toggle-note,
+  .hide-xs {
     display: none;
+  }
+  .action-pill {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .action-pill .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .wish-input-row {
+    flex-direction: column;
   }
   .greeting-glass {
     padding: 15px 16px 13px;

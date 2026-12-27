@@ -17,15 +17,21 @@ const isPreviewIntro = params.get('preview') === 'intro';
 const cfg = readConfigFromLocation(window.location);
 const hol = getHoliday(cfg.holiday);
 const ui = hol.ui[cfg.lang] || hol.ui.ru;
+const fortunes = (hol.fortunes && (hol.fortunes[cfg.lang] || hol.fortunes.ru)) || [];
 
 document.documentElement.lang = cfg.lang === 'ua' ? 'uk' : cfg.lang;
 document.title = cfg.name ? ui.headingNamed(cfg.name) : ui.pageTitle;
 
-// Populate text safely via textContent (zero innerHTML / XSS-proof)
+// Безопасное заполнение текстов строго через textContent
 const introOverlay = document.getElementById('intro-overlay');
 const topBar = document.getElementById('top-bar');
 const greetingSheet = document.getElementById('greeting-sheet');
 const restoreBtn = document.getElementById('btn-restore-note');
+const fxToast = document.getElementById('fx-toast');
+const wishPopover = document.getElementById('wish-popover');
+const wishInput = document.getElementById('wish-input');
+const fortunePopover = document.getElementById('fortune-popover');
+const fortuneText = document.getElementById('fortune-text');
 
 document.getElementById('intro-badge-text').textContent = ui.badge;
 document.getElementById('intro-title').textContent = cfg.name ? ui.introNamed(cfg.name) : ui.introGeneric;
@@ -48,8 +54,17 @@ siteLink.classList.toggle('is-hidden', !cfg.showSite);
 
 document.getElementById('star-hint').textContent = ui.starHint;
 document.getElementById('restore-label').textContent = ui.showCard;
+document.getElementById('btn-firework').title = ui.fireworkBtn;
+document.getElementById('btn-snowglobe').title = ui.snowGlobeBtn;
+document.getElementById('btn-wish').title = ui.wishBtn;
+document.getElementById('btn-fortune').title = ui.fortuneBtn;
+document.getElementById('btn-preset').title = ui.styleBtn;
+document.getElementById('wish-title').textContent = ui.wishTitle;
+wishInput.placeholder = ui.wishPlaceholder;
+document.getElementById('btn-wish-send').textContent = ui.wishSend;
+document.getElementById('fortune-title').textContent = ui.fortuneTitle;
+document.getElementById('btn-fortune-next').textContent = ui.fortuneNext;
 
-// Track dropdown
 const selectTrack = document.getElementById('select-track');
 for (const tr of TRACK_OPTIONS) {
   const opt = document.createElement('option');
@@ -59,9 +74,22 @@ for (const tr of TRACK_OPTIONS) {
 }
 selectTrack.value = cfg.track;
 
-// Audio & 3D ASCII Tree Scene
 let noteVisible = true;
 let ignited = isPreviewLit;
+let fortuneIdx = Math.floor(Math.random() * Math.max(1, fortunes.length));
+let toastTimer = null;
+
+function showFxToast(msg) {
+  fxToast.textContent = msg;
+  fxToast.classList.remove('is-hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => fxToast.classList.add('is-hidden'), 2400);
+}
+
+function closePopovers() {
+  wishPopover.classList.add('is-hidden');
+  fortunePopover.classList.add('is-hidden');
+}
 
 const audio = new BellsAudioEngine({
   onBeat: (amt) => scene.pulseBeat(amt),
@@ -71,10 +99,19 @@ audio.setSoundMode(cfg.sound);
 
 const scene = new AsciiTreeScene(document.getElementById('tree-canvas'), {
   ignited: isPreviewLit,
-  verticalBias: isPreviewLit ? 0.37 : 0.48,
+  verticalBias: isPreviewLit ? 0.39 : 0.48,
   onStarTap: () => {
     audio.ringWelcomeChime();
-    scene.pulseBeat(0.75);
+    scene.pulseBeat(0.8);
+  },
+  onOrnamentPlaced: (count, normHeight) => {
+    audio.ringOrnamentBell(normHeight);
+    if (count === 1 || count % 5 === 0) {
+      showFxToast(ui.ornamentToast(count));
+    }
+  },
+  onFireworkBurst: () => {
+    audio.playFireworkSound();
   },
 });
 scene.applyPreset(cfg.preset);
@@ -109,7 +146,6 @@ function syncUI() {
     greetingSheet.classList.toggle('is-hidden', !noteVisible);
     restoreBtn.classList.toggle('is-hidden', noteVisible);
     btnToggleNote.textContent = noteVisible ? ui.hideCard : ui.showCard;
-    // Lift tree slightly when card is open so the greeting never covers the boughs (keep starry headroom on desktop!)
     const isTallDesktop = window.innerWidth >= 720 && window.innerHeight >= 680;
     scene.setVerticalBias(noteVisible ? (isTallDesktop ? 0.41 : 0.37) : 0.49);
   }
@@ -130,6 +166,25 @@ function igniteCard() {
   syncUI();
 }
 
+function triggerSnowGlobeAction() {
+  closePopovers();
+  scene.triggerSnowGlobe();
+  audio.playSnowGlobeSound();
+  showFxToast(ui.snowGlobeToast);
+}
+
+function openFortune() {
+  wishPopover.classList.add('is-hidden');
+  if (fortunes.length > 0) {
+    fortuneText.textContent = fortunes[fortuneIdx % fortunes.length];
+    fortuneIdx = (fortuneIdx + 1) % fortunes.length;
+  }
+  fortunePopover.classList.remove('is-hidden');
+  audio.ringOrnamentBell(0.75);
+  scene.spawnSparkBurst();
+}
+
+// Основные действия
 document.getElementById('btn-ignite').addEventListener('click', igniteCard);
 
 btnMusic.addEventListener('click', () => {
@@ -152,37 +207,78 @@ btnSoundMode.addEventListener('click', () => {
   syncUI();
 });
 
-document.getElementById('btn-chime').addEventListener('click', () => {
-  audio.ringWelcomeChime();
-  scene.spawnSparkBurst();
-  scene.pulseBeat(0.75);
+// Интерактивные кнопки: салют, снежный шар, желание, сюрприз, стиль
+document.getElementById('btn-firework').addEventListener('click', () => {
+  closePopovers();
+  scene.launchFireworkSalvo();
 });
+
+document.getElementById('btn-snowglobe').addEventListener('click', triggerSnowGlobeAction);
+
+document.getElementById('btn-wish').addEventListener('click', () => {
+  const wasOpen = !wishPopover.classList.contains('is-hidden');
+  closePopovers();
+  if (!wasOpen) {
+    wishPopover.classList.remove('is-hidden');
+    setTimeout(() => wishInput.focus(), 60);
+  }
+});
+
+document.getElementById('btn-wish-close').addEventListener('click', closePopovers);
+
+document.getElementById('wish-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const txt = wishInput.value.trim();
+  wishInput.value = '';
+  closePopovers();
+  scene.launchShootingStar(txt);
+  audio.playWishLaunchSound();
+  showFxToast(ui.wishSent);
+});
+
+document.getElementById('btn-fortune').addEventListener('click', () => {
+  const wasOpen = !fortunePopover.classList.contains('is-hidden');
+  if (wasOpen) closePopovers();
+  else openFortune();
+});
+
+document.getElementById('btn-fortune-next').addEventListener('click', openFortune);
+document.getElementById('btn-fortune-close').addEventListener('click', closePopovers);
 
 document.getElementById('btn-preset').addEventListener('click', () => {
   const idx = PRESET_OPTIONS.findIndex((p) => p.id === scene.state.preset);
   const next = PRESET_OPTIONS[(idx + 1) % PRESET_OPTIONS.length];
   scene.applyPreset(next.id);
   scene.spawnSparkBurst();
+  audio.ringOrnamentBell(0.65);
 });
 
-btnToggleNote.addEventListener('click', () => {
-  noteVisible = !noteVisible;
-  syncUI();
-});
+btnToggleNote.addEventListener('click', () => { noteVisible = !noteVisible; syncUI(); });
+btnMinimizeNote.addEventListener('click', () => { noteVisible = false; syncUI(); });
+restoreBtn.addEventListener('click', () => { noteVisible = true; syncUI(); });
 
-btnMinimizeNote.addEventListener('click', () => {
-  noteVisible = false;
-  syncUI();
-});
+// Поддержка встряхивания телефона (эффект «снежного шара»)
+let lastShakeTime = 0;
+if (typeof window.DeviceMotionEvent !== 'undefined') {
+  window.addEventListener('devicemotion', (e) => {
+    if (!ignited) return;
+    const acc = e.accelerationIncludingGravity;
+    if (!acc) return;
+    const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+    const now = Date.now();
+    if (mag > 26 && now - lastShakeTime > 2800) {
+      lastShakeTime = now;
+      triggerSnowGlobeAction();
+    }
+  });
+}
 
-restoreBtn.addEventListener('click', () => {
-  noteVisible = true;
-  syncUI();
-});
-
-// Keyboard ergonomics on desktop
+// Горячие клавиши на десктопе
 window.addEventListener('keydown', (e) => {
-  if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+  if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) {
+    if (e.key === 'Escape') closePopovers();
+    return;
+  }
   if (!ignited && (e.code === 'Enter' || e.code === 'Space')) {
     e.preventDefault();
     igniteCard();
@@ -190,19 +286,14 @@ window.addEventListener('keydown', (e) => {
   }
   if (!ignited) return;
   const k = e.key.toLowerCase();
-  if (k === 'm') {
-    if (audio.playing) audio.stop(); else audio.start();
-    syncUI();
-  } else if (k === 'b') {
-    audio.ringWelcomeChime();
-    scene.spawnSparkBurst();
-  } else if (k === 'h') {
-    noteVisible = !noteVisible;
-    syncUI();
-  }
+  if (k === 'm') { if (audio.playing) audio.stop(); else audio.start(); syncUI(); }
+  else if (k === 'f') { scene.launchFireworkSalvo(); }
+  else if (k === 's') { triggerSnowGlobeAction(); }
+  else if (k === 'b') { audio.ringWelcomeChime(); scene.spawnSparkBurst(); }
+  else if (k === 'h') { noteVisible = !noteVisible; syncUI(); }
+  else if (k === 'escape') { closePopovers(); }
 });
 
-// Listen for live config updates when embedded inside /create preview iframe
 window.addEventListener('message', (e) => {
   if (!e.data || e.data.type !== 'preview-mode') return;
   if (e.data.mode === 'intro') {

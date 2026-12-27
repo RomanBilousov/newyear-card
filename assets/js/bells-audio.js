@@ -565,18 +565,87 @@ export class BellsAudioEngine {
     }
   }
 
-  ringWelcomeChime() {
+  _ensureUnlocked() {
     this.init();
-    if (!this.ctx) return;
+    if (!this.ctx) return null;
     if (this.ctx.state === 'suspended') this.ctx.resume();
     const now = this.ctx.currentTime;
     if (!this.playing) {
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setValueAtTime(Math.max(0.0001, this.volume), now);
     }
-    const notes = [74, 79, 83, 86, 91]; // D5-G5-B5-D6-G6 sparkling opening shimmer
+    return now;
+  }
+
+  ringWelcomeChime() {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const notes = [74, 79, 83, 86, 91];
     notes.forEach((m, i) => this.triggerNote(now + 0.015 + i * 0.075, m, 2.0, 'celesta', 0.85, true));
     this.triggerNote(now + 0.06, 0, 0.25, 'bell', 0.72, true);
+  }
+
+  /** Проиграть отдельную ноту колокольчика по высоте ветки (normHeight 0..1 -> G-пентатоника) */
+  ringOrnamentBell(normHeight = 0.5) {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    // Гармоничная G-мажорная пентатоника от G4 до G6 — всегда звучит красиво!
+    const scale = [67, 69, 71, 74, 76, 79, 81, 83, 86, 88, 91];
+    const idx = Math.max(0, Math.min(scale.length - 1, Math.round(normHeight * (scale.length - 1))));
+    this.triggerNote(now + 0.008, scale[idx], 1.8, 'celesta', 0.82, true);
+    this.triggerNote(now + 0.016, 0, 0.15, 'bell', 0.30, true);
+  }
+
+  /** Мягкий праздничный салют: приглушённый хлопок + россыпь хрустальных колокольчиков */
+  playFireworkSound() {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const ac = this.ctx;
+    // Мягкий глубокий «пуф» салюта вдали
+    if (this.noiseBuf) {
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(520, now);
+      lp.frequency.exponentialRampToValueAtTime(95, now + 0.34);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+      const ns = ac.createBufferSource();
+      ns.buffer = this.noiseBuf;
+      ns.connect(lp); lp.connect(g);
+      this._connectWithPan(g, (Math.random() - 0.5) * 0.6, 0.9, 0.7);
+      ns.start(now); ns.stop(now + 0.40);
+    }
+    // Россыпь высоких искорок-колокольчиков
+    const sparkle = [83, 86, 91, 93, 95];
+    for (let i = 0; i < 3; i++) {
+      const m = sparkle[Math.floor(Math.random() * sparkle.length)];
+      this.triggerNote(now + 0.02 + i * 0.045, m, 1.3, 'harp', 0.62, true);
+    }
+    this.triggerNote(now + 0.04, 0, 0.22, 'bell', 0.55, true);
+  }
+
+  /** Встряхивание снежного шара: перезвон бубенцов и восходящее арпеджио */
+  playSnowGlobeSound() {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    this.triggerNote(now + 0.01, 0, 0.25, 'bell', 0.85, true);
+    this.triggerNote(now + 0.14, 0, 0.25, 'bell', 0.70, true);
+    this.triggerNote(now + 0.28, 0, 0.25, 'bell', 0.55, true);
+    [79, 81, 83, 86, 91].forEach((m, i) => {
+      this.triggerNote(now + 0.03 + i * 0.06, m, 1.4, 'harp', 0.58, true);
+    });
+  }
+
+  /** Отправка желания к звёздам: восходящий хрустальный каскад */
+  playWishLaunchSound() {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    [71, 74, 79, 83, 86, 91, 95].forEach((m, i) => {
+      this.triggerNote(now + 0.02 + i * 0.075, m, 2.2, 'celesta', 0.72 + i * 0.03, true);
+    });
+    this.triggerNote(now + 0.18, 0, 0.25, 'bell', 0.62, true);
   }
 
   _tick() {

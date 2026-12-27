@@ -1,8 +1,12 @@
 /**
- * 3D ASCII-ёлка для праздничной открытки:
+ * Интерактивная 3D ASCII-ёлка для праздничной открытки:
  * - 7 скульптурных ярусов с разветвлёнными лапами и глубоким AO
- * - режим «до зажигания» (тихий звёздный силуэт) → плавная волна зажигания снизу вверх
- * - интерактивный клик/тап по звезде = салют из золотых ASCII-искр + звон колокольчиков
+ * - волна зажигания снизу вверх при открытии
+ * - тап по ветке -> вешает настоящий 3D-огонёк на эту точку ёлки (+ нота колокольчика по высоте)
+ * - тап по пустому небу -> запускает ASCII-ракету салюта в точку клика
+ * - тап по звезде -> перезвон и золотой фейерверк
+ * - движение курсора/пальца -> лёгкий звёздный след и ветер в снежинках
+ * - «снежный шар» (вьюга + раскрутка) и «падающая звезда» для желания
  */
 
 const TAU = Math.PI * 2;
@@ -22,6 +26,13 @@ const BULB_THEMES = {
   ice:   [[112, 226, 255], [186, 238, 255], [136, 168, 255], [220, 248, 255], [174, 142, 255]],
 };
 
+const FIREWORK_PALETTES = [
+  ['#fef08a', '#fde047', '#fbbf24', '#ffffff'],
+  ['#f472b6', '#fb7185', '#fef08a', '#ffffff'],
+  ['#38bdf8', '#7dd3fc', '#c084fc', '#ffffff'],
+  ['#4ade80', '#86efac', '#fde047', '#ffffff'],
+];
+
 export const SCENE_PRESETS = {
   festive: { lights: true,  tinsel: true,  snow: true, bulbTheme: 'multi', bloom: 1.05, speed: 0.42 },
   cozy:    { lights: true,  tinsel: true,  snow: true, bulbTheme: 'gold',  bloom: 1.25, speed: 0.28 },
@@ -30,10 +41,19 @@ export const SCENE_PRESETS = {
 };
 
 export class AsciiTreeScene {
-  constructor(canvas, { onStarTap, interactive = true, ignited = false, verticalBias = 0.46 } = {}) {
+  constructor(canvas, {
+    onStarTap,
+    onOrnamentPlaced,
+    onFireworkBurst,
+    interactive = true,
+    ignited = false,
+    verticalBias = 0.46,
+  } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.onStarTap = onStarTap || null;
+    this.onOrnamentPlaced = onOrnamentPlaced || null;
+    this.onFireworkBurst = onFireworkBurst || null;
     this.interactive = interactive;
     this.verticalBias = verticalBias;
     this.targetVerticalBias = verticalBias;
@@ -65,13 +85,27 @@ export class AsciiTreeScene {
       lastY: 0,
       velY: 0,
       beatPulse: 0,
-      ignited: ignited,
+      blizzard: 0,
+      ignited,
       ignition: ignited ? 1.0 : 0.0,
       cssWidth: 640,
       cssHeight: 480,
       dpr: Math.min(window.devicePixelRatio || 1, 2),
       starScreenX: 320,
       starScreenY: 80,
+      userOrnaments: 0,
+      // Последние параметры проекции (для точного обратного 3D-проецирования клика)
+      projCellW: 5,
+      projCellH: 8,
+      projCx: 60,
+      projCy: 30,
+      projFov: 50,
+      projCamDist: 3.78,
+      pointerX: -999,
+      pointerY: -999,
+      pointerVx: 0,
+      pointerVy: 0,
+      trailAccum: 0,
     };
 
     this.palette = new Array(76);
@@ -85,7 +119,13 @@ export class AsciiTreeScene {
     this.palBuf = new Uint8Array(0);
     this.buckets = Array.from({ length: this.palette.length }, () => []);
     this.lightCells = [];
+
+    // Динамические эффекты: искры, ракеты салюта, звёздный след, падающие звёзды-желания
     this.sparks = [];
+    this.rockets = [];
+    this.trails = [];
+    this.shootingStars = [];
+    this.extraFlakes = [];
 
     this._raf = 0;
     this._lastTime = performance.now();
@@ -136,7 +176,8 @@ export class AsciiTreeScene {
       return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(TAU * v);
     };
 
-    const MAX_PTS = 44000;
+    const MAX_PTS = 45000;
+    this.maxPts = MAX_PTS;
     this.px = new Float32Array(MAX_PTS);
     this.py = new Float32Array(MAX_PTS);
     this.pz = new Float32Array(MAX_PTS);
@@ -151,7 +192,7 @@ export class AsciiTreeScene {
     this.pHue = new Uint8Array(MAX_PTS);
     this.ptCount = 0;
 
-    const pushPt = (x, y, z, nx, ny, nz, shade, fresh, type, hue = 0, freq = 0) => {
+    this._pushPt = (x, y, z, nx, ny, nz, shade, fresh, type, hue = 0, freq = 0) => {
       if (this.ptCount >= MAX_PTS) return;
       const nlen = Math.hypot(nx, ny, nz) || 1;
       const i = this.ptCount++;
@@ -160,6 +201,7 @@ export class AsciiTreeScene {
       this.pShade[i] = shade; this.pFresh[i] = fresh; this.pType[i] = type; this.pHue[i] = hue;
       this.pPhase[i] = rand() * TAU; this.pFreq[i] = freq;
     };
+    const pushPt = this._pushPt;
 
     const scallopedRadius = (h) => {
       const cone = 0.94 * Math.pow(Math.max(0, 1 - h * 0.94), 1.03) + 0.03;
@@ -282,16 +324,75 @@ export class AsciiTreeScene {
     this.skyCols = Array.from({ length: 68 }, (_, i) => ({
       u: (i + 0.5) / 68, h: 0.22 + 0.38 * Math.pow(Math.sin(i * 0.34), 2) + rand() * 0.14,
     }));
-    this.flakes = Array.from({ length: 110 }, () => {
+    this.flakes = Array.from({ length: 115 }, () => {
       const layer = rand();
       return {
         u: rand(), v: rand(), layer,
         vy: 0.016 + layer * 0.048,
         vx: (rand() - 0.5) * 0.009,
+        wx: 0, wy: 0,
         ch: layer > 0.78 ? '*' : (layer > 0.42 ? '+' : '.'),
         phase: rand() * TAU,
       };
     });
+  }
+
+  _tryPlaceOrnamentAt(sx, sy) {
+    const st = this.state;
+    const gx0 = Math.round(sx / st.projCellW);
+    const gy0 = Math.round(sy / st.projCellH);
+    let bestZ = -1e8;
+    let bestGx = gx0;
+    let bestGy = gy0;
+
+    // Ищем ближайшую видимую точку ёлки в окрестности 3x3 клеток
+    for (let dy = -2; dy <= 2; dy++) {
+      const gy = gy0 + dy;
+      if (gy < 0 || gy >= this.gridRows) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const gx = gx0 + dx;
+        if (gx < 0 || gx >= this.gridCols) continue;
+        const z = this.zBuf[gy * this.gridCols + gx];
+        if (z > bestZ) {
+          bestZ = z;
+          bestGx = gx;
+          bestGy = gy;
+        }
+      }
+    }
+    if (bestZ <= -1e7) return false;
+
+    // Обратная 3D-проекция: экранная точка + глубина -> мировые координаты (x, y, z) на ветке!
+    const rz = bestZ;
+    const depth = st.projCamDist - rz;
+    const rx = ((bestGx - st.projCx) / 1.56) * (depth / st.projFov);
+    const ry = (st.projCy - bestGy) * (depth / st.projFov);
+
+    const cosX = Math.cos(st.rotX), sinX = Math.sin(st.rotX);
+    const cosY = Math.cos(st.rotY), sinY = Math.sin(st.rotY);
+
+    const y = ry * cosX + rz * sinX;
+    const rz1 = -ry * sinX + rz * cosX;
+    const x = rx * cosY - rz1 * sinY;
+    const z = rx * sinY + rz1 * cosY;
+
+    // Выносим шарик чуть-чуть наружу от хвои, чтобы он красиво сиял и не тонул в ветке
+    const hue = st.userOrnaments % 5;
+    if (st.userOrnaments < 120) {
+      // Основной огонёк + крошечный соседний блик для объёмности шарика
+      this._pushPt(x * 1.05, y, z * 1.05, x, 0.5, z, 1.0, 1.0, TYPE_LIGHT, hue, 2.4 + Math.random() * 2.4);
+      this._pushPt(x * 1.05 + 0.015, y + 0.012, z * 1.05, x, 0.5, z, 1.0, 1.0, TYPE_LIGHT, hue, 2.4 + Math.random() * 2.4);
+    }
+    st.lights = true;
+    st.userOrnaments += 1;
+
+    const normHeight = Math.max(0, Math.min(1, (y + 1.05) / 2.05));
+    const hues = BULB_THEMES[st.bulbTheme] || BULB_THEMES.multi;
+    const rgb = hues[hue];
+    this.spawnSparkBurst(sx, sy, 22, [`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`, '#fef08a', '#ffffff']);
+    this.pulseBeat(0.55);
+    if (this.onOrnamentPlaced) this.onOrnamentPlaced(st.userOrnaments, normHeight);
+    return true;
   }
 
   _bindPointer() {
@@ -304,11 +405,42 @@ export class AsciiTreeScene {
       this.state.velY = 0;
       c.setPointerCapture(e.pointerId);
     });
+
     c.addEventListener('pointermove', (e) => {
+      const rect = c.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      if (this.state.pointerX > -500) {
+        this.state.pointerVx = px - this.state.pointerX;
+        this.state.pointerVy = py - this.state.pointerY;
+        const speed = Math.hypot(this.state.pointerVx, this.state.pointerVy);
+        if (this.state.ignited && !this.state.dragging && speed > 3) {
+          this.state.trailAccum += speed;
+          if (this.state.trailAccum > 18) {
+            this.state.trailAccum = 0;
+            const chars = ['✦', '*', '+', '·'];
+            const cols = ['#fef08a', '#93c5fd', '#86efac', '#ffffff'];
+            this.trails.push({
+              x: px + (Math.random() - 0.5) * 6,
+              y: py + (Math.random() - 0.5) * 6,
+              vx: this.state.pointerVx * 0.12 + (Math.random() - 0.5) * 14,
+              vy: this.state.pointerVy * 0.12 - 10,
+              life: 0.55 + Math.random() * 0.35,
+              maxLife: 0.9,
+              ch: chars[Math.floor(Math.random() * chars.length)],
+              col: cols[Math.floor(Math.random() * cols.length)],
+            });
+          }
+        }
+      }
+      this.state.pointerX = px;
+      this.state.pointerY = py;
+
       if (!this.state.dragging) return;
       const dx = e.clientX - this.state.lastX;
       const dy = e.clientY - this.state.lastY;
-      if (Math.abs(dx) + Math.abs(dy) > 3) this.state.dragMoved = true;
+      if (Math.abs(dx) + Math.abs(dy) > 4) this.state.dragMoved = true;
       this.state.lastX = e.clientX;
       this.state.lastY = e.clientY;
       this.state.rotY += dx * 0.011;
@@ -316,19 +448,30 @@ export class AsciiTreeScene {
       this.state.rotX = this.state.targetRotX;
       this.state.velY = dx * 0.008;
     });
+
+    c.addEventListener('pointerleave', () => {
+      this.state.pointerX = -999;
+      this.state.pointerY = -999;
+    });
+
     const end = (e) => {
       if (this.state.dragging && !this.state.dragMoved && this.state.ignited) {
         const rect = c.getBoundingClientRect();
         const px = e.clientX - rect.left;
         const py = e.clientY - rect.top;
-        const dist = Math.hypot(px - this.state.starScreenX, py - this.state.starScreenY);
-        if (dist < 62) {
-          this.spawnSparkBurst(this.state.starScreenX, this.state.starScreenY, 34);
+        const distStar = Math.hypot(px - this.state.starScreenX, py - this.state.starScreenY);
+        if (distStar < 56) {
+          this.spawnSparkBurst(this.state.starScreenX, this.state.starScreenY, 44);
+          this.launchShootingStar('');
           if (this.onStarTap) this.onStarTap();
+        } else if (!this._tryPlaceOrnamentAt(px, py)) {
+          // Клик по пустому небу -> запускаем ASCII-салют прямо в точку тапа!
+          this.launchFirework(px, py);
         }
       }
       this.state.dragging = false;
     };
+
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', () => { this.state.dragging = false; });
     c.addEventListener('wheel', (e) => {
@@ -355,7 +498,7 @@ export class AsciiTreeScene {
 
   ignite() {
     this.state.ignited = true;
-    this.spawnSparkBurst(this.state.starScreenX, this.state.starScreenY, 44);
+    this.spawnSparkBurst(this.state.starScreenX, this.state.starScreenY, 48);
   }
 
   setIgnitedImmediate(flag) {
@@ -367,18 +510,91 @@ export class AsciiTreeScene {
     this.state.beatPulse = Math.min(1.0, this.state.beatPulse + amount);
   }
 
-  spawnSparkBurst(x = this.state.starScreenX, y = this.state.starScreenY, count = 32) {
-    const chars = ['*', '+', '$', '✦', '.', '@'];
-    const colors = ['#fef08a', '#fde047', '#93c5fd', '#86efac', '#ffffff', '#f9a8d4'];
+  /** Запуск одиночной ракеты ASCII-фейерверка к (tx, ty) */
+  launchFirework(tx, ty) {
+    const w = this.state.cssWidth;
+    const h = this.state.cssHeight;
+    const targetX = typeof tx === 'number' ? tx : w * (0.16 + Math.random() * 0.68);
+    const targetY = typeof ty === 'number' ? ty : h * (0.14 + Math.random() * 0.34);
+    const pal = FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
+    this.rockets.push({
+      x: targetX + (Math.random() - 0.5) * 90,
+      y: h + 10,
+      tx: targetX,
+      ty: targetY,
+      progress: 0,
+      duration: 0.48 + Math.random() * 0.22,
+      startX: targetX + (Math.random() - 0.5) * 90,
+      startY: h + 10,
+      pal,
+    });
+  }
+
+  /** Праздничный залп из 4 фейерверков по бокам от ёлки */
+  launchFireworkSalvo() {
+    const w = this.state.cssWidth;
+    const h = this.state.cssHeight;
+    const spots = [
+      [w * 0.20, h * 0.22],
+      [w * 0.80, h * 0.20],
+      [w * 0.28, h * 0.36],
+      [w * 0.74, h * 0.34],
+    ];
+    spots.forEach(([sx, sy], idx) => {
+      setTimeout(() => this.launchFirework(sx + (Math.random() - 0.5) * 40, sy + (Math.random() - 0.5) * 30), idx * 240);
+    });
+  }
+
+  /** Эффект «Снежного шара»: вихрь из 180 дополнительных снежинок + весёлая раскрутка ёлки */
+  triggerSnowGlobe() {
+    this.state.snow = true;
+    this.state.blizzard = 1.0;
+    this.state.velY = (this.state.velY >= 0 ? 1 : -1) * 0.14;
+    this.pulseBeat(0.8);
+    const w = this.state.cssWidth, h = this.state.cssHeight;
+    for (let i = 0; i < 160; i++) {
+      this.extraFlakes.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 260 + 90,
+        vy: -80 - Math.random() * 140,
+        life: 3.2 + Math.random() * 2.2,
+        maxLife: 5.4,
+        ch: Math.random() < 0.35 ? '*' : (Math.random() < 0.7 ? '+' : '·'),
+      });
+    }
+  }
+
+  /** Падающая звезда желания через звёздное небо */
+  launchShootingStar(wishText = '') {
+    const w = this.state.cssWidth, h = this.state.cssHeight;
+    const leftToRight = Math.random() > 0.3;
+    this.shootingStars.push({
+      x: leftToRight ? w * 0.08 : w * 0.92,
+      y: h * (0.26 + Math.random() * 0.10),
+      vx: (leftToRight ? 1 : -1) * (w * 0.36),
+      vy: -h * 0.06,
+      life: 2.5,
+      maxLife: 2.5,
+      text: wishText ? wishText.slice(0, 42) : '',
+      tail: [],
+    });
+    this.spawnSparkBurst(this.state.starScreenX, this.state.starScreenY, 46, ['#fef08a', '#fde047', '#ffffff', '#93c5fd']);
+    this.pulseBeat(0.95);
+  }
+
+  spawnSparkBurst(x = this.state.starScreenX, y = this.state.starScreenY, count = 34, customColors = null) {
+    const chars = ['*', '+', '$', '✦', '·', '@'];
+    const colors = customColors || ['#fef08a', '#fde047', '#93c5fd', '#86efac', '#ffffff', '#f9a8d4'];
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * TAU;
-      const spd = 45 + Math.random() * 145;
+      const a = (i / count) * TAU + (Math.random() - 0.5) * 0.25;
+      const spd = 45 + Math.random() * 175;
       this.sparks.push({
         x, y,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - 30,
-        life: 0.75 + Math.random() * 0.75,
-        maxLife: 1.5,
+        vy: Math.sin(a) * spd - 24,
+        life: 0.8 + Math.random() * 0.85,
+        maxLife: 1.65,
         ch: chars[i % chars.length],
         col: colors[i % colors.length],
       });
@@ -420,6 +636,9 @@ export class AsciiTreeScene {
     const st = this.state;
 
     st.beatPulse = Math.max(0, st.beatPulse - dt * 2.1);
+    st.blizzard = Math.max(0, st.blizzard - dt * 0.24);
+    st.pointerVx *= 0.85;
+    st.pointerVy *= 0.85;
     this.verticalBias += (this.targetVerticalBias - this.verticalBias) * Math.min(1, dt * 6);
     if (st.ignited && st.ignition < 1.0) {
       st.ignition = Math.min(1.0, st.ignition + dt * 0.62);
@@ -432,7 +651,7 @@ export class AsciiTreeScene {
         const spinFactor = st.ignited ? 1.0 : 0.32;
         st.rotY += dt * st.speed * spinFactor;
       }
-      if (Math.abs(st.velY) > 0.0004) { st.rotY += st.velY; st.velY *= 0.92; }
+      if (Math.abs(st.velY) > 0.0004) { st.rotY += st.velY; st.velY *= 0.94; }
     }
 
     const w = st.cssWidth, h = st.cssHeight, dpr = st.dpr;
@@ -450,7 +669,7 @@ export class AsciiTreeScene {
     this.chBuf.fill(0);
     this.lightCells.length = 0;
 
-    // 1. Deep snowy night sky backdrop
+    // 1. Ночное звёздное небо + ветер в снежинках
     ctx.save();
     ctx.scale(dpr, dpr);
     const grad = ctx.createRadialGradient(w * 0.5, h * this.verticalBias, 24, w * 0.5, h * 0.5, Math.max(w, h) * 0.82);
@@ -479,10 +698,24 @@ export class AsciiTreeScene {
     }
 
     if (st.snow) {
+      const windBoost = st.blizzard * 0.22;
       for (let i = 0; i < this.flakes.length; i++) {
         const fl = this.flakes[i];
-        fl.v = (fl.v + fl.vy * dt) % 1;
-        fl.u = (fl.u + (fl.vx + Math.sin(t * 0.9 + fl.phase) * 0.009) * dt + 1) % 1;
+        // Живой ветер от курсора
+        if (st.pointerX > -500) {
+          const fx = fl.u * w, fy = fl.v * h;
+          const dx = fx - st.pointerX, dy = fy - st.pointerY;
+          const dist2 = dx * dx + dy * dy;
+          if (dist2 < 9000) {
+            const pull = (1 - dist2 / 9000) * 0.0025;
+            fl.wx += (st.pointerVx * 0.04 + (dx > 0 ? 1 : -1) * 0.8) * pull;
+            fl.wy += (st.pointerVy * 0.04) * pull;
+          }
+        }
+        fl.wx *= 0.94;
+        fl.wy *= 0.94;
+        fl.v = (fl.v + (fl.vy * (1 + st.blizzard * 1.4) + fl.wy) * dt + 1) % 1;
+        fl.u = (fl.u + (fl.vx + windBoost + fl.wx + Math.sin(t * 0.9 + fl.phase) * 0.009) * dt + 1) % 1;
         if (fl.layer <= 0.65) {
           ctx.fillStyle = `rgba(205, 228, 255, ${(0.22 + fl.layer * 0.45).toFixed(2)})`;
           ctx.fillText(fl.ch, fl.u * w, fl.v * h);
@@ -491,7 +724,7 @@ export class AsciiTreeScene {
     }
     ctx.restore();
 
-    // 2. Project 3D tree with smooth bottom-up ignition wave
+    // 2. Проекция 3D-ёлки
     const cosY = Math.cos(st.rotY), sinY = Math.sin(st.rotY);
     const cosX = Math.cos(st.rotX), sinX = Math.sin(st.rotX);
     const lx = 0.48, ly = 0.70, lz = 0.53;
@@ -502,14 +735,19 @@ export class AsciiTreeScene {
     const beat = st.beatPulse;
     const rampMax = RAMP.length - 1;
 
-    // Track projected star position for interactive tap!
+    st.projCellW = cellW;
+    st.projCellH = cellH;
+    st.projCx = cx;
+    st.projCy = cy;
+    st.projFov = fov;
+    st.projCamDist = camDist;
+
     const starRy = 1.12 * cosX;
     const starRz = 1.12 * sinX;
     const starInv = fov / (camDist - starRz);
     st.starScreenX = cx * cellW;
     st.starScreenY = (cy - starRy * starInv) * cellH;
 
-    // Ignition wave rises from y = -1.25 up to y = +1.35
     const waveY = -1.35 + st.ignition * 2.75;
 
     for (let i = 0; i < this.ptCount; i++) {
@@ -647,9 +885,10 @@ export class AsciiTreeScene {
 
     ctx.drawImage(this.charCanvas, 0, 0);
 
-    // Foreground parallax snow + celebratory ASCII sparks!
+    // 3. Передний план: снег, вьюга «снежного шара», ракеты, салюты, звёздный след и падающие звёзды
     ctx.save();
     ctx.scale(dpr, dpr);
+
     if (st.snow) {
       ctx.font = `${fontSize + 1.5}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
       ctx.textBaseline = 'top';
@@ -662,6 +901,52 @@ export class AsciiTreeScene {
       }
     }
 
+    // Вихревые снежинки «Снежного шара»
+    if (this.extraFlakes.length > 0) {
+      ctx.font = `600 ${fontSize + 2.5}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.textBaseline = 'middle';
+      for (let i = this.extraFlakes.length - 1; i >= 0; i--) {
+        const ef = this.extraFlakes[i];
+        ef.life -= dt;
+        if (ef.life <= 0) { this.extraFlakes.splice(i, 1); continue; }
+        ef.vy += 125 * dt;
+        ef.vx *= 0.985;
+        ef.x = (ef.x + ef.vx * dt + w) % w;
+        ef.y += ef.vy * dt;
+        if (ef.y > h) ef.y = -6;
+        ctx.globalAlpha = Math.min(0.95, ef.life / ef.maxLife * 1.8);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText(ef.ch, ef.x, ef.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Взлетающие ракеты ASCII-салюта
+    if (this.rockets.length > 0) {
+      ctx.font = `700 ${fontSize + 3}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.textBaseline = 'middle';
+      for (let i = this.rockets.length - 1; i >= 0; i--) {
+        const rk = this.rockets[i];
+        rk.progress += dt / rk.duration;
+        if (rk.progress >= 1) {
+          this.spawnSparkBurst(rk.tx, rk.ty, 52, rk.pal);
+          this.pulseBeat(0.55);
+          if (this.onFireworkBurst) this.onFireworkBurst();
+          this.rockets.splice(i, 1);
+          continue;
+        }
+        const ease = 1 - Math.pow(1 - rk.progress, 2.2);
+        const cxR = rk.startX + (rk.tx - rk.startX) * ease;
+        const cyR = rk.startY + (rk.ty - rk.startY) * ease;
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('✦', cxR, cyR);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+        ctx.fillText(':', cxR - (rk.tx - rk.startX) * 0.02, cyR + 10);
+        ctx.fillText('.', cxR - (rk.tx - rk.startX) * 0.04, cyR + 20);
+      }
+    }
+
+    // Искры салютов и украшений
     if (this.sparks.length > 0) {
       ctx.font = `700 ${fontSize + 3}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
       ctx.textBaseline = 'middle';
@@ -671,14 +956,63 @@ export class AsciiTreeScene {
         if (sp.life <= 0) { this.sparks.splice(i, 1); continue; }
         sp.x += sp.vx * dt;
         sp.y += sp.vy * dt;
-        sp.vy += 120 * dt;
-        sp.vx *= 0.985;
-        ctx.globalAlpha = Math.max(0, Math.min(1, sp.life / sp.maxLife * 1.4));
+        sp.vy += 125 * dt;
+        sp.vx *= 0.982;
+        ctx.globalAlpha = Math.max(0, Math.min(1, sp.life / sp.maxLife * 1.45));
         ctx.fillStyle = sp.col;
         ctx.fillText(sp.ch, sp.x, sp.y);
       }
       ctx.globalAlpha = 1;
     }
+
+    // Лёгкий звёздный след за курсором/пальцем
+    if (this.trails.length > 0) {
+      ctx.font = `600 ${fontSize + 1}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.textBaseline = 'middle';
+      for (let i = this.trails.length - 1; i >= 0; i--) {
+        const tr = this.trails[i];
+        tr.life -= dt;
+        if (tr.life <= 0) { this.trails.splice(i, 1); continue; }
+        tr.x += tr.vx * dt;
+        tr.y += tr.vy * dt;
+        ctx.globalAlpha = Math.max(0, tr.life / tr.maxLife * 0.85);
+        ctx.fillStyle = tr.col;
+        ctx.fillText(tr.ch, tr.x, tr.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Падающие звёзды желаний
+    if (this.shootingStars.length > 0) {
+      for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+        const ss = this.shootingStars[i];
+        ss.life -= dt;
+        if (ss.life <= 0) { this.shootingStars.splice(i, 1); continue; }
+        ss.x += ss.vx * dt;
+        ss.y += ss.vy * dt;
+        ss.vy -= 14 * dt; // мягкая восходящая дуга в небо
+        ss.tail.unshift({ x: ss.x, y: ss.y });
+        if (ss.tail.length > 16) ss.tail.pop();
+
+        const alpha = Math.min(1, ss.life / ss.maxLife * 1.6);
+        ctx.font = `700 ${fontSize + 4}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+        ctx.textBaseline = 'middle';
+        for (let k = 0; k < ss.tail.length; k++) {
+          const p = ss.tail[k];
+          ctx.globalAlpha = alpha * (1 - k / ss.tail.length) * 0.85;
+          ctx.fillStyle = k < 3 ? '#ffffff' : (k < 8 ? '#fef08a' : '#93c5fd');
+          ctx.fillText(k === 0 ? '✦' : (k < 5 ? '*' : '·'), p.x, p.y);
+        }
+        if (ss.text) {
+          ctx.globalAlpha = alpha * 0.92;
+          ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(`✦ ${ss.text}`, Math.max(16, Math.min(w - 220, ss.x - 24)), ss.y + 22);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
     ctx.restore();
   }
 
