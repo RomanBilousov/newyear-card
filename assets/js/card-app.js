@@ -5,9 +5,9 @@ import {
   SITE_URL,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=12';
-import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=12';
+} from './holidays.js?v=13';
+import { readConfigFromLocation, resolveCardText } from './codec.js?v=13';
+import { BellsAudioEngine } from './bells-audio.js?v=13';
 import { WinterScene } from './tree-scene.js?v=12';
 import { setupMagic, countdown } from './celebration.js?v=12';
 import { revealGreeting } from './greeting-reveal.js?v=11';
@@ -15,6 +15,7 @@ import { revealGreeting } from './greeting-reveal.js?v=11';
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
 const isPreviewIntro = params.get('preview') === 'intro';
+const isPreview = isPreviewLit || isPreviewIntro;
 
 const cfg = readConfigFromLocation(window.location);
 const hol = getHoliday(cfg.holiday);
@@ -110,12 +111,17 @@ function closePopovers() {
 
 const audio = new BellsAudioEngine({
   onBeat: (amt) => { if (audio.playing && !document.hidden) scene.pulseBeat(amt); },
+  onFallback() {
+    selectTrack.value = audio.trackId;
+    syncUI();
+    showFxToast(ui.musicFallback);
+  },
 });
 audio.setTrack(cfg.track, false);
 audio.setSoundMode(cfg.sound);
 
 function effectsAudible() {
-  return !isPreviewIntro && !isPreviewLit && !document.hidden && (!ignited || audio.playing);
+  return !isPreview && !document.hidden && (!ignited || audio.playing);
 }
 
 function ring(id, height) {
@@ -179,6 +185,9 @@ const btnMusic = document.getElementById('btn-music');
 const iconPlay = document.getElementById('icon-play');
 const iconEq = document.getElementById('icon-eq');
 const btnSoundMode = document.getElementById('btn-sound-mode');
+if (isPreview) btnMusic.closest('.music-pill').classList.add('is-hidden');
+selectTrack.setAttribute('aria-label', ui.trackLabel);
+btnMusic.setAttribute('aria-label', ui.soundOn);
 const btnToggleNote = document.getElementById('btn-toggle-note');
 const btnMinimizeNote = document.getElementById('btn-minimize-note');
 
@@ -190,9 +199,12 @@ function getSoundLabel(id) {
 function syncUI() {
   audio.fireplace(cfg.setting === 'salon' && audio.playing && effectsAudible());
   btnMusic.classList.toggle('is-playing', audio.playing);
+  btnMusic.setAttribute('aria-pressed', String(audio.playing));
   iconPlay.classList.toggle('is-hidden', audio.playing);
   iconEq.classList.toggle('is-hidden', !audio.playing);
   btnSoundMode.textContent = getSoundLabel(audio.soundMode);
+  btnSoundMode.hidden = audio.trackId === 'magic';
+  document.querySelector('.music-pill .pill-divider').hidden = btnSoundMode.hidden;
 
   document.body.classList.toggle('lit', ignited);
   document.body.classList.toggle('reading', noteReady && noteVisible);
@@ -218,7 +230,7 @@ function igniteCard() {
   ignited = true;
   noteVisible = true;
   const arrival = scene.ignite(showGreeting);
-  if (!isPreviewIntro && !isPreviewLit) {
+  if (!isPreview) {
     audio.playIgnitionSound(arrival);
     audio.start({ delaySec: arrival + .24 });
   }
@@ -326,7 +338,7 @@ document.getElementById('btn-preset').addEventListener('click', () => {
   closePopovers();
   const climb = scene.applyPreset(next.id);
   if (effectsAudible()) audio.playStyleSound(climb);
-  if ((isPreviewLit || isPreviewIntro) && window.parent !== window) {
+  if (isPreview && window.parent !== window) {
     window.parent.postMessage({ type: 'preset-selected', preset: next.id }, location.origin);
   }
 });
@@ -383,16 +395,16 @@ window.addEventListener('keydown', (e) => {
   }
   if (!ignited) return;
   const k = e.key.toLowerCase();
-  if (k === 'm') { if (audio.playing) audio.stop(); else audio.start(); syncUI(); }
+  if (k === 'm' && !isPreview) { if (audio.playing) audio.stop(); else audio.start(); syncUI(); }
   else if (k === 'f') { scene.launchFireworkSalvo(); }
   else if (k === 's') { triggerSnowGlobeAction(); }
-  else if (k === 'b') { audio.ringWelcomeChime(); scene.spawnSparkBurst(); }
+  else if (k === 'b') { if (effectsAudible()) audio.ringWelcomeChime(); scene.spawnSparkBurst(); }
   else if (k === 'h') toggleNote();
 });
 
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || e.source !== window.parent) return;
-  if (e.data?.type === 'preview-preset' && (isPreviewLit || isPreviewIntro)) {
+  if (e.data?.type === 'preview-preset' && isPreview) {
     if (PRESET_OPTIONS.some(p => p.id === e.data.preset) && e.data.preset !== scene.state.preset) {
       closePopovers();
       scene.applyPreset(e.data.preset);

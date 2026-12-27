@@ -1,6 +1,6 @@
 /**
  * Физический Web Audio синтезатор настоящих рождественских колокольчиков,
- * бронзового карильона, живых бубенцов и оркестра (0 внешних файлов).
+ * бронзового карильона, бубенцов и оркестра. «Зимние чары» — стереозапись.
  */
 
 const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -224,8 +224,9 @@ for (const tr of [buildShchedryk(), buildBellChimes(), buildSilentNight(), build
 }
 
 export class BellsAudioEngine {
-  constructor({ onBeat } = {}) {
+  constructor({ onBeat, onFallback } = {}) {
     this.onBeat = onBeat || (() => {});
+    this.onFallback = onFallback;
     this.ctx = null;
     this.master = null;
     this.dry = null;
@@ -300,12 +301,36 @@ export class BellsAudioEngine {
     for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
 
     this.master = master;
-    this.dry = ac.createGain();
-    this.dry.connect(master);
-    this.reverbSend = ac.createGain();
-    this.reverbSend.connect(reverbSend);
     this.effectReverb = reverbSend;
+    this._openMusicBus();
     this.noiseBuf = nBuf;
+  }
+
+  _openMusicBus() {
+    this.dry = this.ctx.createGain();
+    this.dry.connect(this.master);
+    this.reverbSend = this.ctx.createGain();
+    // Из зала возвращаем только середину, оставляя низ ясным.
+    const cut = this.ctx.createBiquadFilter();
+    cut.type = 'highpass';
+    cut.frequency.value = 220;
+    this.reverbSend.connect(cut).connect(this.effectReverb);
+    this._mixMusic();
+  }
+
+  _fadeMusic() {
+    clearInterval(this.timer);
+    this.timer = null;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.recording?.stop(now + .18);
+    this.recording = null;
+    // Ноты уже могли быть запланированы на несколько кадров вперёд.
+    for (const node of [this.dry, this.reverbSend]) {
+      node.gain.setTargetAtTime(0, now, .035);
+      setTimeout(() => node.disconnect(), 200);
+    }
+    this._openMusicBus();
   }
 
   _connectWithPan(node, panVal, dryGain = 1.0, revGain = 0.45, effect = false) {
@@ -356,7 +381,8 @@ export class BellsAudioEngine {
       mod.type = 'sine';
       mod.frequency.setValueAtTime(f * fmRatio, t0);
       const modG = ac.createGain();
-      modG.gain.setValueAtTime(f * fmDepth, t0);
+      // У высоких колокольчиков мягче атака и меньше металлического призвука.
+      modG.gain.setValueAtTime(Math.min(f, 680) * fmDepth * .84, t0);
       modG.gain.exponentialRampToValueAtTime(0.01, t0 + fmDecay);
       mod.connect(modG);
       modG.connect(carA.frequency);
@@ -400,7 +426,7 @@ export class BellsAudioEngine {
       bp.Q.setValueAtTime(5.2, t0);
       const ng = ac.createGain();
       ng.gain.setValueAtTime(0.0001, t0);
-      ng.gain.linearRampToValueAtTime(clapperGain * vel, t0 + 0.0015);
+      ng.gain.linearRampToValueAtTime(clapperGain * vel * .7, t0 + 0.003);
       ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.016);
       const ns = ac.createBufferSource(); ns.buffer = this.noiseBuf;
       ns.connect(bp); bp.connect(ng); ng.connect(bus);
@@ -408,6 +434,13 @@ export class BellsAudioEngine {
     }
 
     this._connectWithPan(airLP, panPos, 1.0, revAmt);
+  }
+
+  _pulseAt(time, strength) {
+    const output = this.dry;
+    setTimeout(() => {
+      if (this.dry === output) this.onBeat(strength);
+    }, Math.max(0, (time - this.ctx.currentTime) * 1000));
   }
 
   triggerNote(time, midi, durSec, voice, vel, force = false) {
@@ -457,8 +490,7 @@ export class BellsAudioEngine {
           lpStart: 10500, lpEnd: Math.max(2600, freq * 3.4),
           partials: [[2.000, 0.18, 0.42], [3.001, 0.34, 0.48], [4.180, 0.12, 0.14], [5.404, 0.08, 0.07], [6.760, 0.04, 0.035]],
         });
-        const delayMs = Math.max(0, (t0 - ac.currentTime) * 1000);
-        setTimeout(() => this.onBeat(0.48 * vel), delayMs);
+        this._pulseAt(t0, 0.48 * vel);
         return;
       }
       if (voice === 'harp') {
@@ -509,8 +541,7 @@ export class BellsAudioEngine {
         partials: [[0.500, isBass ? 0.95 : 0.32, 1.12], [1.189, isLead ? 0.12 : 0.06, 0.24], [1.498, 0.22, 0.42], [2.000, 0.44, 0.52], [2.996, 0.16, 0.22], [4.010, 0.09, 0.09]],
       });
       if (isLead) {
-        const delayMs = Math.max(0, (t0 - ac.currentTime) * 1000);
-        setTimeout(() => this.onBeat(0.52 * vel), delayMs);
+        this._pulseAt(t0, 0.52 * vel);
       }
       return;
     }
@@ -532,8 +563,7 @@ export class BellsAudioEngine {
       const stopAt = t0 + decay + 0.06;
       o1a.start(t0); o1b.start(t0); o2.start(t0); o3.start(t0);
       o1a.stop(stopAt); o1b.stop(stopAt); o2.stop(stopAt); o3.stop(stopAt);
-      const delayMs = Math.max(0, (t0 - ac.currentTime) * 1000);
-      setTimeout(() => this.onBeat(0.42 * vel), delayMs);
+      this._pulseAt(t0, 0.42 * vel);
     } else if (voice === 'harp') {
       const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
       osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, t0);
@@ -553,7 +583,7 @@ export class BellsAudioEngine {
       const peak = 0.025 * vel;
       g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(peak, t0 + att); g.gain.setValueAtTime(peak * 0.88, t0 + durSec); g.gain.exponentialRampToValueAtTime(0.0001, t0 + durSec + rel);
       o1.connect(filt); o2.connect(filt); filt.connect(g);
-      this._connectWithPan(g, (Math.random() - 0.5) * 0.45, 0.65, 1.0);
+      this._connectWithPan(g, pan * .8, .8, .84);
       const stopAt = t0 + durSec + rel + 0.06;
       o1.start(t0); o2.start(t0); o1.stop(stopAt); o2.stop(stopAt);
     } else if (voice === 'bass') {
@@ -787,9 +817,12 @@ export class BellsAudioEngine {
   }
 
   _mixMusic() {
+    // Вступление продолжается под последним аккордом зажигания.
     const active = this.magic.size > 0;
+    const ignitionOnly = this.magic.size === 1 && this.magic.has('ignition');
+    const level = ignitionOnly ? .65 : (active ? .27 : 1);
     for (const node of [this.dry, this.reverbSend]) {
-      node.gain.setTargetAtTime(active ? .15 : 1, this.ctx.currentTime, active ? .08 : .36);
+      node.gain.setTargetAtTime(level, this.ctx.currentTime, active ? .08 : .36);
     }
   }
 
@@ -954,6 +987,79 @@ export class BellsAudioEngine {
     });
   }
 
+  async _loadRecording() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(new URL('../audio/winter-magic.mp3', import.meta.url), {
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      return await this.ctx.decodeAudioData(await response.arrayBuffer());
+    } catch (error) {
+      this.recordingBuffer = null;
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async _playRecording() {
+    const output = this.dry;
+    const ac = this.ctx;
+    const source = ac.createBufferSource();
+    try {
+      this.recordingBuffer ??= this._loadRecording();
+      source.buffer = await this.recordingBuffer;
+    } catch {
+      if (output !== this.dry) return;
+      this.trackId = 'chimes';
+      this.loopStartTime = Math.max(this.loopStartTime, ac.currentTime);
+      this._scheduleNotes();
+      this.onFallback?.();
+      return;
+    }
+    if (output !== this.dry) return;
+    this.recording = source;
+    source.loop = true;
+    const level = ac.createGain();
+    // Подводим тихую челесту к уровню колокольчиков, сдерживая пик струнных.
+    level.gain.value = 1.05;
+    const dynamics = ac.createDynamicsCompressor();
+    dynamics.threshold.value = -17;
+    dynamics.knee.value = 10;
+    dynamics.ratio.value = 2;
+    dynamics.attack.value = .025;
+    dynamics.release.value = .45;
+    source.connect(level).connect(dynamics).connect(output);
+    source.start(Math.max(ac.currentTime, this.loopStartTime));
+
+    // Слушаем атаку инструментов до приглушения. Эффекты не попадают в анализатор.
+    const analyser = ac.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = .3;
+    source.connect(analyser);
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+    const previous = new Uint8Array(bins.length);
+    let last = -1, average = 0;
+    this.timer = setInterval(() => {
+      analyser.getByteFrequencyData(bins);
+      let rise = 0;
+      for (let i = 2; i < 110; i++) rise += Math.max(0, bins[i] - previous[i]);
+      previous.set(bins);
+      if (rise > Math.max(180, average * 1.45) && ac.currentTime - last > .24) {
+        last = ac.currentTime;
+        this.onBeat(Math.min(.54, .23 + rise / 4800));
+      }
+      average += (rise - average) * .12;
+    }, 35);
+  }
+
+  _scheduleNotes() {
+    this.timer = setInterval(() => this._tick(), 35);
+    this._tick();
+  }
+
   _tick() {
     if (!this.playing || !this.ctx) return;
     const ac = this.ctx;
@@ -977,6 +1083,7 @@ export class BellsAudioEngine {
     this.init();
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.playing) this._fadeMusic();
     const now = this.ctx.currentTime;
     this.playing = true;
     this.loopStartTime = now + delaySec;
@@ -985,16 +1092,15 @@ export class BellsAudioEngine {
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
     this.master.gain.linearRampToValueAtTime(Math.max(0.0001, this.volume), now + 0.22);
-    if (this.timer) clearInterval(this.timer);
-    this.timer = setInterval(() => this._tick(), 35);
-    this._tick();
+    if (this.trackId === 'magic') this._playRecording();
+    else this._scheduleNotes();
   }
 
   stop() {
     this.fireplace(false);
     this.stopEffects();
     this.playing = false;
-    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    this._fadeMusic();
     if (this.ctx && this.master) {
       const now = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(now);
@@ -1004,12 +1110,9 @@ export class BellsAudioEngine {
   }
 
   setTrack(trackId, restartIfPlaying = true) {
-    if (!TRACK_MAP[trackId]) return;
+    if (trackId === this.trackId || (trackId !== 'magic' && !Object.hasOwn(TRACK_MAP, trackId))) return;
     this.trackId = trackId;
-    if (this.playing && restartIfPlaying) {
-      this.stop();
-      setTimeout(() => this.start(), 140);
-    }
+    if (this.playing && restartIfPlaying) this.start();
   }
 
   setSoundMode(mode) {
