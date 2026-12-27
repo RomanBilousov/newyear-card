@@ -110,7 +110,8 @@ h1 em { display: block; color: var(--gold); font-size: 1.13em; }
 }
 
 .is-hidden { opacity: 0 !important; visibility: hidden; pointer-events: none !important; }
-.intro-overlay { position: absolute; inset: 0; pointer-events: none; transition: opacity .45s; }
+.intro-overlay { position: absolute; inset: 0; pointer-events: none; transition: opacity .45s, visibility .45s; }
+.intro-overlay.is-hidden .btn-ignite { pointer-events: none; }
 .intro-sub {
   max-width: 40vw;
   overflow: hidden;
@@ -313,6 +314,7 @@ body:not(.lit) .svg-icon { width: 22px; height: 22px; stroke-width: 1.35; }
   transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.greeting-sheet:not(.is-hidden) { transition-delay: .35s; }
 .greeting-glass {
   pointer-events: auto;
   width: 100%;
@@ -621,7 +623,7 @@ body.gift-open :is(.intro-overlay, .greeting-sheet, .restore-pill, .fx-toast) {
 @media (max-aspect-ratio: 1.05) {
   body:not(.lit).gift-open .top-bar { visibility: hidden; }
   body.lit .wish-toast { top: 65%; }
-  body.lit:not(.reading) .wish-toast { top: 13%; }
+  body.lit:not(.reading) .wish-toast { top: 71%; }
 }
 
 @media (max-width: 560px) {
@@ -686,32 +688,41 @@ body.gift-open :is(.intro-overlay, .greeting-sheet, .restore-pill, .fx-toast) {
 }
 @media (aspect-ratio < 1.05) {
   main {
-    background: linear-gradient(0deg, var(--ink) 10%, transparent 22%),
-      var(--photo) 66% top / auto 91% no-repeat;
+    background: linear-gradient(transparent 58%,var(--ink) 74%),
+      var(--photo) 66% top / auto 74% no-repeat;
   }
   [data-scene="salon"] main { background-position: center, 86% top; }
-  main::before { content:''; position:absolute; inset:0; background:linear-gradient(var(--ink) 1%,transparent 31%); }
-  canvas { position: relative; }
-  .intro-card { top: 0; left: 0; transform: none; width: 100%; height: 100%; }
-  .intro-badge { font-size: min(6vw,3.7dvh); }
-  h1 { font-size: min(10.9vw,7.4dvh); margin-top: .33em; }
+  .intro-card {
+    top: 66%; bottom: max(6%,calc(env(safe-area-inset-bottom) + 22px));
+    left: 0; transform: none; width: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: min(1.4dvh,14px);
+  }
+  .intro-badge { font-size: min(6vw,3.1dvh); }
+  h1 { font-size: min(10.9vw,6.4dvh); margin: 0; }
   h1 em { display: inline; font-size: 1em; }
-  .btn-ignite { position:absolute; left:50%; transform:translateX(-50%); min-height: 46px; }
-  body:not(.lit) .top-bar { top: 20%; right: 4%; }
-  body:not(.lit) .action-pill { flex-direction: column; }
-  .intro-sub { font-size: min(5vw,3dvh); max-width: 80vw; margin: -0.65em auto 0; }
+  .intro-sub { font-size: min(5vw,2.8dvh); max-width: 85vw; margin: 0; }
+  .btn-ignite { min-height: clamp(40px,6dvh,54px); margin-top: 1dvh; }
+  body:not(.lit) .top-bar { left: 0; right: 0; top: max(10px,env(safe-area-inset-top)); justify-content: center; }
+  body:not(.lit) .icon-btn { width: clamp(34px,5.1dvh,44px); height: clamp(34px,5.1dvh,44px); }
   .lit .top-bar { top: max(8px,env(safe-area-inset-top)); }
-  .reading main { background-size: 100% 100%, auto 74%; }
-  .reading main::before { background: linear-gradient(transparent 58%,var(--ink) 73%); }
   .greeting-glass { max-height: 30dvh; padding: 12px 15px; }
   .greeting-body { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
   .greeting-title { font-size: 24px; }
   .greeting-head { margin-bottom: 5px; }
   .greeting-foot { padding-top: 6px; }
   .modal-popover { top: max(14%,66px); }
-  .intro-card { padding-top: max(4dvh, env(safe-area-inset-top)); }
-  .intro-hint { font-size: 12px; bottom: max(2.5%, env(safe-area-inset-bottom)); }
-  .btn-ignite { bottom: max(7.5%, calc(env(safe-area-inset-bottom) + 25px)); }
+  .intro-hint { font-size: 12px; bottom: max(2%, env(safe-area-inset-bottom)); }
+  .lit .restore-pill { bottom: 14%; }
+}
+@media (aspect-ratio < 1.05) and (max-height: 680px) {
+  .intro-card { gap: .8dvh; }
+  .intro-card:has(.intro-sub:not(:empty)) .intro-badge { display: none; }
+  .intro-hint { font-size: 11px; }
+}
+@media (aspect-ratio < 1.05) and (max-height: 510px) {
+  .intro-badge, .intro-hint { display: none; }
+  .intro-card { bottom: 1%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

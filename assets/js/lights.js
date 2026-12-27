@@ -21,11 +21,11 @@ export function garland(random) {
     blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
     blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     uniforms: {
-      intensity: { value: 1 }, time: { value: 0 }, wave: { value: 0 }, scale: { value: 1 },
+      echo: { value: -1 }, fade: { value: 0 }, time: { value: 0 }, wave: { value: 0 }, scale: { value: 1 },
       crest: { value: -1 },
     },
     vertexShader: `
-      uniform float time, wave, scale, intensity, crest;
+      uniform float time, wave, scale, echo, crest, fade;
       attribute vec3 bulbColor;
       varying vec3 tint;
       attribute float phase;
@@ -35,8 +35,11 @@ export function garland(random) {
         gl_Position = projectionMatrix * eye;
         flare = step(28., phase);
         float flicker = .84 + .16 * sin(phase + time * (1.2 + .04 * phase));
-        power = intensity * (.56 + .44 * smoothstep(position.y, position.y + .45, wave)) * flicker;
-        float glint = 1.-smoothstep(0.,.36,abs(crest-position.y));
+        float front = wave-position.y+.15*sin(phase);
+        float lit = max(fade, smoothstep(-.12,.27,front));
+        float style = 1.-smoothstep(0.,.36,abs(crest-position.y));
+        float glint = max(style, 1.-smoothstep(0.,.52,abs(echo-position.y)));
+        power = 1.25 * max(lit,style) * flicker;
         tint = mix(bulbColor,vec3(1.,.82,.47),.7*glint);
         power *= 1.+1.1*glint;
         gl_PointSize = (1.+.38*glint) * scale * (.105 + .18 * fract(phase) + .17 * flare) / -eye.z;

@@ -582,6 +582,23 @@ export class BellsAudioEngine {
     return now;
   }
 
+  playIgnitionSound(arrival) {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const { tone } = this._magicVoice('ignition', now);
+    if (arrival) {
+      // Положение колокольчиков следует за двумя световыми дорожками.
+      [55, 62, 71].forEach((note, i) => tone(.08*i, note, .046, arrival+.45, (i-1)*.32, true));
+      [67, 74, 79, 83, 81, 86, 91, 95, 93, 98].forEach((note, i) => {
+        const u = i/10;
+        const pan = .68*Math.sin(14*u-1.1)*(1-u);
+        tone(u*arrival, note, .11-.05*u, 1.7, pan);
+        tone(u*arrival+.1, note+12, .031, .86, -pan);
+      });
+    }
+    [67, 74, 83, 91].forEach((note, i) => tone(arrival+.04*i, note, .095, 2.3-i*.15, (i-1.5)*.17));
+  }
+
   ringWelcomeChime() {
     const now = this._ensureUnlocked();
     if (now === null) return;

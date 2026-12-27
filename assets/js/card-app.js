@@ -7,8 +7,8 @@ import {
   TRACK_OPTIONS,
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=7';
-import { WinterScene } from './tree-scene.js?v=8';
+import { BellsAudioEngine } from './bells-audio.js?v=9';
+import { WinterScene } from './tree-scene.js?v=9';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -166,7 +166,6 @@ function syncUI() {
   greetingSheet.classList.toggle('is-hidden', !ignited || !noteVisible);
   restoreBtn.classList.toggle('is-hidden', !ignited || noteVisible);
   btnToggleNote.textContent = noteVisible ? ui.hideCard : ui.showCard;
-  scene.setReading(ignited && noteVisible);
 }
 
 function igniteCard() {
@@ -174,13 +173,10 @@ function igniteCard() {
   closePopovers();
   ignited = true;
   noteVisible = true;
-  scene.ignite();
-  if (!isPreviewIntro) {
-    audio.ringWelcomeChime();
-    setTimeout(() => {
-      audio.start({ delaySec: 0.05 });
-      syncUI();
-    }, 340);
+  const arrival = scene.ignite();
+  if (!isPreviewIntro && !isPreviewLit) {
+    audio.playIgnitionSound(arrival);
+    audio.start({ delaySec: arrival + .24 });
   }
   syncUI();
 }

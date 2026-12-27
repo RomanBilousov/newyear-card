@@ -1,7 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
 import { OrnamentMounts, ballRadius } from './ornament-mounts.js?v=8';
-import { garland, topper } from './lights.js?v=8';
+import { garland, topper } from './lights.js?v=9';
+import { Ignition } from './ignition.js?v=9';
 import { StyleWave } from './style-wave.js?v=7';
 import { Fireworks } from './fireworks.js?v=4';
 import { Snowstorm } from './snowstorm.js?v=5';
@@ -155,7 +156,6 @@ export class WinterScene {
       velY: 0,
       beatPulse: 0,
       ignited,
-      ignition: ignited ? 1.0 : 0.0,
       userOrnaments: 0,
       cssWidth: 640,
       cssHeight: 480,
@@ -174,6 +174,7 @@ export class WinterScene {
     this._buildSnowfall();
     this.storm = new Snowstorm(this.scene);
     this.wishStar = new WishStar(this.scene);
+    this.ignition = new Ignition(this.treeGroup, this.starGroup.position.y, ignited);
 
     this.raycaster = new THREE.Raycaster();
     this.userBaubles = [];     // анимированные шарики, повешенные пользователем
@@ -188,6 +189,7 @@ export class WinterScene {
         this.fireworks.clear();
         this.storm.stop();
         this.wishStar.stop();
+        this.ignition.setLit(this.state.ignited);
         if (this.styleWave.active) this.styleWave.finish();
       }
     };
@@ -578,15 +580,12 @@ export class WinterScene {
 
   ignite() {
     this.state.ignited = true;
-    if (this.motion.matches) { this.state.ignition = 1; return; }
-    const starWp = new THREE.Vector3();
-    this.starGroup.getWorldPosition(starWp);
-    this._spawn3DBurst(starWp, 56, [0xfef08a, 0xfbbf24, 0xffffff, 0x86efac]);
+    return this.ignition.start(this.motion.matches);
   }
 
   setIgnitedImmediate(flag) {
     this.state.ignited = flag;
-    this.state.ignition = flag ? 1.0 : 0.0;
+    this.ignition.setLit(flag);
   }
 
   pulseBeat(amount = 0.45) {
@@ -628,12 +627,6 @@ export class WinterScene {
     return flight;
   }
 
-  setReading(visible) {
-    if (this.reading === visible) return;
-    this.reading = visible;
-    this.resize();
-  }
-
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
@@ -642,9 +635,9 @@ export class WinterScene {
     this.renderer.setSize(rect.width, rect.height, false);
     const { cssWidth: w, cssHeight: h } = this.state;
     const portrait = w / h < 1.05;
-    const reading = portrait && this.reading;
-    const offset = reading ? 0.15 : portrait ? 0.024 : 0.025;
-    const mobileZoom = reading ? Math.min(0.62, 0.76 - 100 / h) : Math.min(0.74, 0.88 - 115 / h);
+    // Кадр один для обложки, поздравления и свёрнутого текста.
+    const offset = portrait ? .15 : .025;
+    const mobileZoom = Math.min(.62, .76 - 100 / h);
     // Сдвигаем оптическую ось. Координаты касаний и проекция остаются согласованы.
     this.camera.setViewOffset(w, h, portrait ? 0 : -w * 0.188, offset * h, w, h);
     this.camera.zoom = portrait ? Math.max(0.2, Math.min(mobileZoom, 1.66 * w / h)) : Math.min(0.98, w / h * 0.85);
@@ -662,22 +655,26 @@ export class WinterScene {
   }
 
   _updateLights(t) {
-    const { ignition, beatPulse } = this.state;
-    this.lights.material.uniforms.wave.value = this.state.ignited ? ignition * 5 : 5;
-    this.lights.material.uniforms.intensity.value = this.state.ignited ? 1.25 : 0.72;
-    this.lights.material.uniforms.time.value = this.motion.matches ? 0 : t;
-    const shine = Math.max(this.storm.shine, this.wishStar.shine, this.styleWave.shine);
-    this.star.material.emissiveIntensity = 0.28 + ignition * 0.55 + shine * 2;
+    const { level, star, flash, echo } = this.ignition;
+    const uniforms = this.lights.material.uniforms;
+    const fading = this.ignition.active && this.ignition.reduced;
+    uniforms.fade.value = fading ? level : 0;
+    uniforms.wave.value = fading ? 0 : level * 5;
+    uniforms.echo.value = echo;
+    uniforms.time.value = this.motion.matches ? 0 : t;
+    this.lights.visible = level > 0 || this.styleWave.active;
+    const shine = Math.max(this.storm.shine, this.wishStar.shine, this.styleWave.shine, flash);
+    this.star.material.emissiveIntensity = star * .83 + shine * 2;
     this.star.scale.setScalar(1 + shine * .32);
     this.starGlow.scale.setScalar(1.6 + shine * .84);
     this.starRays.visible = shine > 0;
     this.starRays.material.opacity = shine;
     this.starRays.material.rotation = .785 + (this.storm.turn + this.wishStar.turn) * .5;
     this.starRays.scale.setScalar(1.28 + shine * .96);
-    this.starGlow.material.opacity = 0.7 + ignition * 0.27;
-    this.treeLightLow.intensity = 1 + ignition * 2 + beatPulse;
-    this.treeLightMid.intensity = 1 + ignition * 2;
-    this.starLight.intensity = 0.48 + 1.8 * shine;
+    this.starGlow.material.opacity = Math.min(1, star * .97 + shine);
+    this.treeLightLow.intensity = THREE.MathUtils.smoothstep(level, .04, .32) * (3 + this.state.beatPulse);
+    this.treeLightMid.intensity = THREE.MathUtils.smoothstep(level, .32, .59) * 3;
+    this.starLight.intensity = .48 * star + 1.8 * shine;
     this.snowPoints.visible = !this.motion.matches;
     this.snowMat.opacity = this.warm ? 0.35 : 0.73;
   }
@@ -690,9 +687,7 @@ export class WinterScene {
     const st = this.state;
 
     st.beatPulse = Math.max(0, st.beatPulse - dt * 2.1);
-    if (st.ignited && st.ignition < 1.0) {
-      st.ignition = Math.min(1.0, st.ignition + dt * 0.58);
-    }
+    this.ignition.update(now, this.lights.material.uniforms.scale.value);
 
     this._updateCamera(dt);
     const stormTurn = this.storm.update(now, this.lights.material.uniforms.scale.value);
@@ -726,7 +721,10 @@ export class WinterScene {
         ub.grp.scale.setScalar(ub.scale * bounce);
         ub.grp.position.y = ub.anchorY - ub.drop * bounce;
       }
-      ub.halo.material.opacity = 0.45 + 0.35 * Math.sin(t * 3.2 + i) + st.beatPulse * 0.25;
+      const lit = this.ignition.reduced && this.ignition.active ? this.ignition.level
+        : THREE.MathUtils.smoothstep(this.ignition.level * 5 - ub.grp.position.y, 0, .4);
+      ub.mat.emissiveIntensity = .22 * lit;
+      ub.halo.material.opacity = lit * (.45 + .35 * Math.sin(t * 3.2 + i) + st.beatPulse * .25);
     }
 
     // Фоновый снег продолжает падать независимо от метели.
@@ -799,6 +797,7 @@ export class WinterScene {
     this.fireworks.clear();
     this.storm.dispose();
     this.wishStar.dispose();
+    this.ignition.dispose();
     this.reveal.dispose();
     this.styleWave.dispose();
     this.starRays.material.map.dispose();
