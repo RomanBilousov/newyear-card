@@ -37,3 +37,22 @@ test('При сокращённом движении снег падает тр�
   assert.equal(cloud.visible, false);
   storm.dispose();
 });
+
+test('Оборот и сияние заканчиваются вместе со снегом при разной частоте кадров', () => {
+  const storm = new Snowstorm(new Scene());
+  for (const step of [8, 33, 127]) {
+    storm.start(false, 0);
+    let angle = 0;
+    for (let ms = 0; ms < 8000; ms += step) {
+      angle += storm.update(ms, 1000);
+      if (ms > 2000 && ms < 4000) assert.ok(storm.shine > .5);
+    }
+    angle += storm.update(8000, 1000);
+    assert.ok(Math.abs(angle - 2*Math.PI) < .000001);
+    assert.equal(storm.shine, 0);
+  }
+  storm.start(true, 0);
+  assert.equal(storm.update(1500, 1000), 0);
+  assert.equal(storm.update(3000, 1000), 0);
+  storm.dispose();
+});

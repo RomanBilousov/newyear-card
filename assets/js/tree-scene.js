@@ -2,7 +2,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
 import { garland, topper } from './lights.js';
 import { Fireworks } from './fireworks.js?v=4';
-import { Snowstorm } from './snowstorm.js?v=4';
+import { Snowstorm } from './snowstorm.js?v=5';
+import { WishStar } from './wish-star.js?v=5';
 import { gifts } from './gifts.js';
 
 const TAU = Math.PI * 2;
@@ -60,6 +61,29 @@ function makeStarFlareTexture(size = 128) {
   const tex = new THREE.CanvasTexture(c);
   tex.needsUpdate = true;
   return tex;
+}
+
+function makeStarRays() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.translate(256, 256);
+  for (let i = 0; i < 16; i++) {
+    const length = i % 2 ? 96 : i % 4 ? 172 : 254;
+    const width = i % 2 ? 3 : 5;
+    const beam = ctx.createLinearGradient(0, 0, length, 0);
+    beam.addColorStop(0, '#ffffff');
+    beam.addColorStop(.32, '#ffe498bb');
+    beam.addColorStop(1, '#ffcd5f00');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(0, -width);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(0, width);
+    ctx.fill();
+    ctx.rotate(Math.PI / 8);
+  }
+  return new THREE.CanvasTexture(c);
 }
 
 function createNightEnvMap(renderer) {
@@ -141,6 +165,7 @@ export class WinterScene {
     this._buildGifts();
     this._buildSnowfall();
     this.storm = new Snowstorm(this.scene);
+    this.wishStar = new WishStar(this.scene);
 
     this.raycaster = new THREE.Raycaster();
     this.userBaubles = [];     // анимированные шарики, повешенные пользователем
@@ -154,11 +179,11 @@ export class WinterScene {
       if (document.hidden) {
         this.fireworks.clear();
         this.storm.stop();
+        this.wishStar.stop();
       }
     };
     document.addEventListener('visibilitychange', this._onVisibilityChange);
     this.bursts = [];          // искры от игрушек, подарков и звёзд
-    this.shootingStars = [];   // 3D-падающие звёзды
 
     this._raf = 0;
     this._lastTime = performance.now();
@@ -266,7 +291,12 @@ export class WinterScene {
     this.starGlow.position.z = 0.12;
     this.starGlow.scale.setScalar(1.6);
     this.starGlow.raycast = () => {};
-    this.starGroup.add(this.star, this.starGlow);
+    this.starRays = new THREE.Sprite(this.starGlow.material.clone());
+    this.starRays.material.map = makeStarRays();
+    this.starRays.renderOrder = 4;
+    this.starRays.raycast = () => {};
+    this.starRays.position.z = .13;
+    this.starGroup.add(this.star, this.starGlow, this.starRays);
     this.treeGroup.add(this.starGroup);
   }
 
@@ -396,11 +426,7 @@ export class WinterScene {
     // 1. Клик по 3D-звезде на макушке
     const starHits = this.raycaster.intersectObject(this.starGroup, true);
     if (starHits.length > 0) {
-      const worldPos = new THREE.Vector3();
-      this.starGroup.getWorldPosition(worldPos);
-      this._spawn3DBurst(worldPos, 48, [0xfef08a, 0xfbbf24, 0xffffff]);
-      this.launchShootingStar('');
-      if (this.onStarTap) this.onStarTap();
+      this.launchShootingStar();
       return;
     }
 
@@ -567,26 +593,10 @@ export class WinterScene {
     return this.storm.start(this.motion.matches);
   }
 
-  launchShootingStar(wishText = '') {
-    const leftToRight = Math.random() > 0.25;
-    const start = new THREE.Vector3(leftToRight ? -7.5 : 7.5, 4.4, -4.5);
-    const vel = new THREE.Vector3(leftToRight ? 6.5 : -6.5, 0.75, 0);
-
-    const head = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.starFlareTex,
-      color: 0xfff3b0,
-      transparent: true,
-      opacity: 1,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    head.position.copy(start);
-    head.scale.set(1.1, 1.1, 1);
-    this.scene.add(head);
-
-    this.shootingStars.push({ head, vel, life: 2.3, maxLife: 2.3, sparkAcc: 0, text: wishText });
-    this.spawnSparkBurst();
-    this.pulseBeat(0.95);
+  launchShootingStar() {
+    const flight = this.wishStar.launch(this.motion.matches);
+    this.onStarTap?.(flight);
+    return flight;
   }
 
   setReading(visible) {
@@ -627,11 +637,18 @@ export class WinterScene {
     this.lights.material.uniforms.wave.value = this.state.ignited ? ignition * 5 : 5;
     this.lights.material.uniforms.intensity.value = this.state.ignited ? 1.25 : 0.72;
     this.lights.material.uniforms.time.value = this.motion.matches ? 0 : t;
-    this.star.material.emissiveIntensity = 0.28 + ignition * 0.55;
+    const shine = this.storm.shine;
+    this.star.material.emissiveIntensity = 0.28 + ignition * 0.55 + shine * 2;
+    this.star.scale.setScalar(1 + shine * .32);
+    this.starGlow.scale.setScalar(1.6 + shine * .84);
+    this.starRays.visible = shine > 0;
+    this.starRays.material.opacity = shine;
+    this.starRays.material.rotation = .785 + this.storm.turn * .5;
+    this.starRays.scale.setScalar(1.28 + shine * .96);
     this.starGlow.material.opacity = 0.7 + ignition * 0.27;
     this.treeLightLow.intensity = 1 + ignition * 2 + beatPulse;
     this.treeLightMid.intensity = 1 + ignition * 2;
-    this.starLight.intensity = 0.48;
+    this.starLight.intensity = 0.48 + 1.8 * shine;
     this.snowPoints.visible = !this.motion.matches;
     this.snowMat.opacity = this.warm ? 0.35 : 0.73;
   }
@@ -648,8 +665,11 @@ export class WinterScene {
       st.ignition = Math.min(1.0, st.ignition + dt * 0.58);
     }
 
+    const turn = this.storm.update(now, this.lights.material.uniforms.scale.value);
     if (!st.dragging) {
-      if (st.playing) {
+      if (turn !== undefined) {
+        st.rotY += turn;
+      } else if (st.playing) {
         st.rotY += dt * st.speed * (st.ignited ? 1.0 : 0.35);
       }
       if (Math.abs(st.velY) > 0.0004) {
@@ -686,8 +706,6 @@ export class WinterScene {
         g.position.y = g.userData.baseY;
       }
     }
-
-    this.storm.update(now, this.lights.material.uniforms.scale.value);
 
     // Фоновый снег продолжает падать независимо от метели.
     const snowAttr = this.snowPoints.geometry.attributes.position;
@@ -748,25 +766,7 @@ export class WinterScene {
       b.mat.opacity = Math.max(0, Math.min(1, (b.life / b.maxLife) * 1.4));
     }
 
-    // 3D-падающие звёзды желаний
-    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
-      const ss = this.shootingStars[i];
-      ss.life -= dt;
-      if (ss.life <= 0) {
-        this.scene.remove(ss.head);
-        ss.head.material.dispose();
-        this.shootingStars.splice(i, 1);
-        continue;
-      }
-      ss.head.position.addScaledVector(ss.vel, dt);
-      ss.head.material.opacity = Math.min(1, (ss.life / ss.maxLife) * 1.8);
-      ss.sparkAcc += dt;
-      if (ss.sparkAcc > 0.08) {
-        ss.sparkAcc = 0;
-        this._spawn3DBurst(ss.head.position.clone(), 8, [0xfef08a, 0xffffff, 0x93c5fd]);
-      }
-    }
-
+    this.wishStar.update(now, this.canvas);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -776,6 +776,9 @@ export class WinterScene {
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this.fireworks.clear();
     this.storm.dispose();
+    this.wishStar.dispose();
+    this.starRays.material.map.dispose();
+    this.starRays.material.dispose();
     this.renderer.dispose();
   }
 }

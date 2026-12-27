@@ -41,6 +41,8 @@ const vertexShader = `
     spin = seed*18. + time*(seed-.5)*3.5;
     float size = flake.y;
     light = front * edge * strength * smoothstep(.0,.32,p.y);
+    // Оставляем контур звезды читаемым, когда поток проходит перед ней.
+    light *= .18 + .82 * smoothstep(.16, .58, length(p.xy - vec2(0., 4.46)));
     if (kind < .5) {
       size *= stretch;
       light *= .44 + .56*seed;
@@ -80,6 +82,8 @@ const fragmentShader = `
 export class Snowstorm {
   constructor(scene) {
     this.scene = scene;
+    this.turn = 0;
+    this.shine = 0;
     this.cloud = null;
   }
 
@@ -109,6 +113,7 @@ export class Snowstorm {
       this.scene.add(this.cloud);
     }
     this.started = now;
+    this.turn = 0;
     this.seconds = reduced ? 3 : duration;
     this.cloud.geometry.setDrawRange(0, reduced ? 680 : Infinity);
     this.cloud.material.uniforms.reduced.value = reduced ? 1 : 0;
@@ -119,15 +124,24 @@ export class Snowstorm {
   update(now, scale) {
     if (!this.cloud?.visible) return;
     const t = Math.max(0, (now - this.started) / 1000);
-    if (t >= this.seconds) return this.stop();
     const uniforms = this.cloud.material.uniforms;
     uniforms.time.value = t;
     uniforms.scale.value = scale;
     uniforms.strength.value = T.MathUtils.smoothstep(t, 0, .48)
       * (1 - T.MathUtils.smoothstep(t / this.seconds, .66, 1));
+    const reduced = uniforms.reduced.value;
+    this.shine = uniforms.strength.value * (reduced ? .45 : .82 + .18*Math.sin(4.1*t));
+
+    // Приращение угла даёт ровно оборот при любом FPS. Перетаскивание
+    // пропускает часть оборота и не возвращает ёлку к исходному углу.
+    const previous = this.turn;
+    this.turn = reduced ? 0 : 2 * Math.PI * T.MathUtils.smoothstep(t, 0, this.seconds);
+    if (t >= this.seconds) this.stop();
+    return this.turn - previous;
   }
 
   stop() {
+    this.shine = 0;
     if (this.cloud) this.cloud.visible = false;
   }
 

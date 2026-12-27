@@ -121,7 +121,7 @@ h1 em { display: block; color: var(--gold); font-size: 1.13em; }
 }
 .intro-sub:empty { display: none; }
 .btn-ignite:hover { filter: brightness(1.09); }
-body:not(.lit) .music-pill, body:not(.lit) .action-pill button:not(#btn-firework, #btn-snowglobe) { display: none; }
+body:not(.lit) .music-pill, body:not(.lit) .action-pill button:not(#btn-firework, #btn-snowglobe, #btn-wish) { display: none; }
 body:not(.lit) .top-bar { left: auto; top: max(4%, env(safe-area-inset-top)); right: 3%; }
 body:not(.lit) .action-pill {
   gap: 10px;
@@ -445,7 +445,7 @@ body:not(.lit) .svg-icon { width: 22px; height: 22px; stroke-width: 1.35; }
    ========================================================= */
 .fx-toast {
   position: absolute;
-  top: max(15px, env(safe-area-inset-top));
+  top: calc(max(12px, env(safe-area-inset-top)) + 52px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 18;
@@ -463,6 +463,12 @@ body:not(.lit) .svg-icon { width: 22px; height: 22px; stroke-width: 1.35; }
   pointer-events: none;
   transition: opacity 280ms ease, transform 280ms ease;
 }
+
+body:not(.lit) .fx-toast {
+  top: auto;
+  bottom: max(1.7%, env(safe-area-inset-bottom));
+}
+main:has(.fx-toast:not(.is-hidden)) .intro-hint { visibility: hidden; }
 
 .fx-toast.is-hidden {
   transform: translate(-50%, -8px);
@@ -483,9 +489,6 @@ body:not(.lit) .svg-icon { width: 22px; height: 22px; stroke-width: 1.35; }
 }
 
 @media (max-width: 860px) {
-  .fx-toast {
-    top: calc(max(12px, env(safe-area-inset-top)) + 52px);
-  }
   .modal-popover {
     right: auto;
     left: 50%;

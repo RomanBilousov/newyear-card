@@ -231,7 +231,7 @@ export class BellsAudioEngine {
     this.dry = null;
     this.reverbSend = null;
     this.noiseBuf = null;
-    this.wind = null;
+    this.magic = new Map();
     this.playing = false;
     this.trackId = 'shchedryk';
     this.soundMode = 'bells';
@@ -300,12 +300,15 @@ export class BellsAudioEngine {
     for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
 
     this.master = master;
-    this.dry = master;
-    this.reverbSend = reverbSend;
+    this.dry = ac.createGain();
+    this.dry.connect(master);
+    this.reverbSend = ac.createGain();
+    this.reverbSend.connect(reverbSend);
+    this.effectReverb = reverbSend;
     this.noiseBuf = nBuf;
   }
 
-  _connectWithPan(node, panVal, dryGain = 1.0, revGain = 0.45) {
+  _connectWithPan(node, panVal, dryGain = 1.0, revGain = 0.45, effect = false) {
     const ac = this.ctx;
     let out = node;
     if (typeof ac.createStereoPanner === 'function') {
@@ -314,16 +317,17 @@ export class BellsAudioEngine {
       node.connect(pan);
       out = pan;
     }
+    const output = effect ? this.master : this.dry;
     if (dryGain > 0) {
-      if (dryGain === 1.0) out.connect(this.dry);
+      if (dryGain === 1.0) out.connect(output);
       else {
         const dg = ac.createGain(); dg.gain.value = dryGain;
-        out.connect(dg); dg.connect(this.dry);
+        out.connect(dg); dg.connect(output);
       }
     }
     if (revGain > 0) {
       const rg = ac.createGain(); rg.gain.value = revGain;
-      out.connect(rg); rg.connect(this.reverbSend);
+      out.connect(rg); rg.connect(effect ? this.effectReverb : this.reverbSend);
     }
   }
 
@@ -617,7 +621,7 @@ export class BellsAudioEngine {
       const gain = ac.createGain();
       gain.gain.value = 0;
       source.connect(filter).connect(gain);
-      this._connectWithPan(gain, stereo, 1, echo);
+      this._connectWithPan(gain, stereo, 1, echo, true);
       source.start(start, Math.random() * this.noiseBuf.duration);
       source.stop(start + seconds);
       return gain.gain;
@@ -660,15 +664,89 @@ export class BellsAudioEngine {
     }
   }
 
+  // У каждого эффекта свой выход. Фоновая мелодия продолжает идти тише,
+  // пока не отзвучат оба эффекта, даже если их запустили одновременно.
+  _magicVoice(name, now) {
+    const ac = this.ctx;
+    this._stopVoice(name);
+    const bus = ac.createGain();
+    bus.connect(this.master);
+    const echo = ac.createGain();
+    echo.gain.value = .72;
+    bus.connect(echo).connect(this.effectReverb);
+    const sources = new Set();
+    this.magic.set(name, { bus, sources });
+    this._mixMusic();
+    const play = (source, time, length, offset) => {
+      sources.add(source);
+      source.onended = () => {
+        sources.delete(source);
+        if (sources.size) return;
+        bus.disconnect();
+        if (this.magic.get(name)?.bus === bus) {
+          this.magic.delete(name);
+          this._mixMusic();
+        }
+      };
+      if (offset === undefined) source.start(time);
+      else source.start(time, offset);
+      source.stop(time + length);
+    };
+
+    // Стеклянная атака с короткими обертонами и мягкая подложка из двух голосов.
+    function tone(delay, midi, volume, length, stereo, pad = false) {
+      const t = now + delay;
+      const pan = ac.createStereoPanner?.();
+      if (pan) {
+        pan.pan.value = stereo;
+        pan.connect(bus);
+      }
+      const partials = pad ? [[1, .64, 1], [1.003, .46, 1]] : [[1, 1, 1], [2.005, .29, .58], [3.99, .13, .32]];
+      for (const [ratio, level, decay] of partials) {
+        const osc = ac.createOscillator();
+        osc.frequency.value = midiToFreq(midi) * ratio;
+        const env = ac.createGain();
+        const seconds = length * decay;
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(volume * level, t + (pad ? .38 : .009));
+        if (pad) env.gain.linearRampToValueAtTime(.0001, t + seconds);
+        else env.gain.exponentialRampToValueAtTime(.0001, t + seconds);
+        osc.connect(env).connect(pan || bus);
+        play(osc, t, seconds);
+      }
+    }
+    return { bus, play, tone };
+  }
+
+  _mixMusic() {
+    const active = this.magic.size > 0;
+    for (const node of [this.dry, this.reverbSend]) {
+      node.gain.setTargetAtTime(active ? .15 : 1, this.ctx.currentTime, active ? .08 : .36);
+    }
+  }
+
+  _stopVoice(name) {
+    const voice = this.magic.get(name);
+    if (!voice) return;
+    const now = this.ctx.currentTime;
+    voice.bus.gain.setTargetAtTime(0, now, .016);
+    for (const source of voice.sources) source.stop(now + .08);
+    this.magic.delete(name);
+  }
+
+  stopEffects() {
+    for (const name of this.magic.keys()) this._stopVoice(name);
+    if (this.ctx) this._mixMusic();
+  }
+
   playSnowGlobeSound(duration) {
     const now = this._ensureUnlocked();
     if (now === null) return;
-    this.stopWind();
     const ac = this.ctx;
-    const bus = ac.createGain();
-    bus.connect(this.dry);
-    const sources = [];
-    this.wind = { bus, sources };
+    const { bus, play, tone } = this._magicVoice('snow', now);
+    const wind = ac.createGain();
+    wind.gain.value = .68;
+    wind.connect(bus);
     // У длинного шума нет заметного повтора короткого буфера ударов.
     const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * duration), ac.sampleRate);
     const samples = buffer.getChannelData(0);
@@ -685,8 +763,8 @@ export class BellsAudioEngine {
       const gain = ac.createGain();
       const pan = ac.createStereoPanner?.();
       source.connect(filter).connect(gain);
-      if (pan) gain.connect(pan).connect(bus);
-      else gain.connect(bus);
+      if (pan) gain.connect(pan).connect(wind);
+      else gain.connect(wind);
       const count = 161;
       const frequencies = new Float32Array(count);
       const levels = new Float32Array(count);
@@ -703,36 +781,50 @@ export class BellsAudioEngine {
       gain.gain.setValueCurveAtTime(levels, now, duration);
       filter.frequency.setValueCurveAtTime(frequencies, now, duration);
       pan?.pan.setValueCurveAtTime(positions, now, duration);
-      source.start(now, Math.random() * duration);
-      source.stop(now + duration);
-      sources.push(source);
+      play(source, now, duration, Math.random() * duration);
     };
     layer('lowpass', 310, 1, .83, 0);
     layer('bandpass', 475, 15, .94, -.8);
     layer('bandpass', 780, 23, .44, .8);
     layer('bandpass', 2750, 1.25, .12, .5);
-    sources[0].onended = () => {
-      bus.disconnect();
-      if (this.wind?.bus === bus) this.wind = null;
-    };
+
+    // Четыре фразы музыкальной шкатулки на один оборот ёлки.
+    const phrases = [
+      [[50,57,64], [78,81,88,85,81]],
+      [[47,54,62], [86,78,81,85,90]],
+      [[43,50,59], [83,86,81,78,76]],
+      [[50,57,66], [76,81,85,90,86]],
+    ];
+    const beats = [0, .32, .68, 1.26, 1.53];
+    const count = duration < 4 ? 1 : phrases.length;
+    for (let i = 0; i < count; i++) {
+      const [chord, melody] = phrases[i];
+      chord.forEach((note, j) => tone(i*1.86 + j*.05, note, .054, 2.28, (j-1)*.35, true));
+      melody.forEach((note, j) => {
+        const start = i*1.86 + beats[j];
+        tone(start, note, j === 0 || j === 2 ? .14 : .092, Math.min(1.68, duration-start), .52*Math.sin(start*1.6));
+      });
+    }
   }
 
-  stopWind() {
-    if (!this.wind) return;
-    const now = this.ctx.currentTime;
-    this.wind.bus.gain.setTargetAtTime(0, now, .02);
-    for (const source of this.wind.sources) source.stop(now + .1);
-    this.wind = null;
-  }
-
-  /** Отправка желания к звёздам: восходящий хрустальный каскад */
-  playWishLaunchSound() {
+  playWishLaunchSound(flight) {
     const now = this._ensureUnlocked();
     if (now === null) return;
-    [71, 74, 79, 83, 86, 91, 95].forEach((m, i) => {
-      this.triggerNote(now + 0.02 + i * 0.075, m, 2.2, 'celesta', 0.72 + i * 0.03, true);
+    const { tone } = this._magicVoice('wish', now);
+    if (flight) {
+      // Стереопанорама следует за звездой. Мелкие отзвуки остаются позади неё.
+      [57,64,71].forEach((note, i) => tone(.12*i, note, .045, flight, -.6 + i*.35, true));
+      const notes = [69,76,78,85,83,90,88,81,86,93,88,90,97,95,100];
+      notes.forEach((note, i) => {
+        const u = (i / notes.length) ** 1.22;
+        const pan = 1.48*u - .76;
+        tone(u*flight, note, .108 - u*.049, 1.65, pan);
+        tone(u*flight + .14, note + 12, .024, .89, pan - .14);
+      });
+    }
+    [74,81,90,97].forEach((note, i) => {
+      tone(flight + i*.046, note, .105, 2.05 - i*.1, flight ? .72 - .19*i : 0);
     });
-    this.triggerNote(now + 0.18, 0, 0.25, 'bell', 0.62, true);
   }
 
   _tick() {
@@ -772,7 +864,7 @@ export class BellsAudioEngine {
   }
 
   stop() {
-    this.stopWind();
+    this.stopEffects();
     this.playing = false;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (this.ctx && this.master) {

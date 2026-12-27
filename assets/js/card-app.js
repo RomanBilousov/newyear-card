@@ -7,8 +7,8 @@ import {
   TRACK_OPTIONS,
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=4';
-import { WinterScene } from './tree-scene.js?v=4';
+import { BellsAudioEngine } from './bells-audio.js?v=5';
+import { WinterScene } from './tree-scene.js?v=5';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -56,12 +56,11 @@ siteLink.classList.toggle('is-hidden', !cfg.showSite);
 
 document.getElementById('star-hint').textContent = ui.starHint;
 document.getElementById('restore-label').textContent = ui.showCard;
-for (const [id, label] of [['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn]]) {
+for (const [id, label] of [['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn], ['btn-wish', ui.wishBtn]]) {
   const button = document.getElementById(id);
   button.title = label;
   button.querySelector('span').textContent = label;
 }
-document.getElementById('btn-wish').title = ui.wishBtn;
 document.getElementById('btn-fortune').title = ui.fortuneBtn;
 document.getElementById('btn-preset').title = ui.styleBtn;
 document.getElementById('wish-title').textContent = ui.wishTitle;
@@ -83,6 +82,7 @@ let noteVisible = true;
 let ignited = isPreviewLit;
 let fortuneIdx = Math.floor(Math.random() * Math.max(1, fortunes.length));
 let toastTimer = null;
+let wishTimer = null;
 
 function showFxToast(msg) {
   fxToast.textContent = msg;
@@ -110,9 +110,8 @@ const scene = new WinterScene(canvas, {
   ignited: isPreviewLit,
   setting: cfg.setting,
   preset: cfg.preset,
-  onStarTap: () => {
-    if (ignited) audio.ringWelcomeChime();
-    scene.pulseBeat(0.8);
+  onStarTap: (flight) => {
+    if (effectsAudible()) audio.playWishLaunchSound(flight);
   },
   onOrnamentPlaced: (count, normHeight) => {
     if (ignited) audio.ringOrnamentBell(normHeight);
@@ -192,7 +191,10 @@ function openFortune() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) audio.stopWind();
+  if (document.hidden) {
+    audio.stopEffects();
+    clearTimeout(wishTimer);
+  }
 });
 
 // Основные действия
@@ -239,12 +241,12 @@ document.getElementById('btn-wish-close').addEventListener('click', closePopover
 
 document.getElementById('wish-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const txt = wishInput.value.trim();
+  wishInput.blur();
   wishInput.value = '';
   closePopovers();
-  scene.launchShootingStar(txt);
-  audio.playWishLaunchSound();
-  showFxToast(ui.wishSent);
+  const flight = scene.launchShootingStar();
+  clearTimeout(wishTimer);
+  wishTimer = setTimeout(() => showFxToast(ui.wishSent), flight * 1000);
 });
 
 document.getElementById('btn-fortune').addEventListener('click', () => {
