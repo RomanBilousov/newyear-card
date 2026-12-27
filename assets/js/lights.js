@@ -7,7 +7,7 @@ export function garland(random) {
   for (let i = 0; i < 860; i++) {
     const h = 0.018 + 0.937 * (1 - Math.sqrt(random()));
     const a = i * 2.4;
-    const r = radius(h) * (0.78 + 0.34 * random());
+    const r = radius(h) * (0.83 + 0.16 * random());
     const y = height(h) + 0.05 * Math.cos(5 * a);
     positions.push(Math.sin(a) * r, y, Math.cos(a) * r);
     phases.push(random() * 32);

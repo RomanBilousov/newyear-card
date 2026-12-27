@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
-import { garland, topper } from './lights.js?v=7';
+import { OrnamentMounts, ballRadius } from './ornament-mounts.js?v=8';
+import { garland, topper } from './lights.js?v=8';
 import { StyleWave } from './style-wave.js?v=7';
 import { Fireworks } from './fireworks.js?v=4';
 import { Snowstorm } from './snowstorm.js?v=5';
@@ -313,7 +314,8 @@ export class WinterScene {
     this.festive = this.warm
       ? { colors: [0xe00929, 0xe8a346, 0x99001f, 0xffde90, 0xb5061a], tints: [0xffb65d] }
       : { colors: [0xd9f4ff, 0x0b779f, 0xecaf54, 0xe5edff, 0x134672], tints: [0xffd287] };
-    this.baubleGeo = new THREE.SphereGeometry(0.115, 24, 16);
+    this.mounts = new OrnamentMounts(this.needlesMesh);
+    this.baubleGeo = new THREE.SphereGeometry(ballRadius, 24, 16);
     this.capGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.042, 10);
     this.capMat = new THREE.MeshStandardMaterial({ color: 0xefba60, metalness: 0.8, roughness: 0.25 });
     const lacquer = new THREE.MeshPhysicalMaterial({
@@ -325,14 +327,20 @@ export class WinterScene {
     for (let i = 0; i < balls.count; i++) {
       const h = 0.036 + 0.886 * (1 - Math.sqrt((i + 1) / balls.count));
       const a = i * 2.39996 + random() * 0.14;
-      const r = radius(h) * (0.95 + random() * 0.105);
-      const size = (0.38 + random() * 0.56) * (1 - 0.28 * h);
-      obj.position.set(Math.cos(a) * r, height(h) + 0.06, Math.sin(a) * r);
+      const target = new THREE.Vector3(Math.cos(a), height(h) + .04 + random() * .04, Math.sin(a));
+      const stretch = i % 7 === 0 ? 1.48 : 1;
+      const mount = this.mounts.place(target, .38 + random() * .56, stretch);
+      if (!mount) {
+        balls.count = caps.count = i;
+        break;
+      }
+      const { position, scale: size } = mount;
+      obj.position.copy(position);
       obj.scale.setScalar(size);
-      if (i % 7 === 0) obj.scale.set(size * 0.64, size * 1.48, size * 0.64);
+      if (stretch > 1) obj.scale.set(size * 0.64, size * stretch, size * 0.64);
       obj.updateMatrix();
       balls.setMatrixAt(i, obj.matrix);
-      obj.position.y += obj.scale.y * 0.116;
+      obj.position.y += obj.scale.y * ballRadius;
       obj.scale.setScalar(size);
       obj.updateMatrix();
       caps.setMatrixAt(i, obj.matrix);
@@ -351,7 +359,7 @@ export class WinterScene {
 
   addOrnament() {
     const h = 0.22 + 0.52 * Math.random();
-    const point = new THREE.Vector3(0, height(h), radius(h) + 0.11);
+    const point = new THREE.Vector3(0, height(h), radius(h));
     this._addUserBauble(this.treeGroup.worldToLocal(point));
   }
 
@@ -456,23 +464,20 @@ export class WinterScene {
       }
     }
 
-    // 3. Клик по любой 3D-ветке ёлки -> вешаем настоящий блестящий 3D-шарик в точную 3D-точку!
-    const treeHits = this.raycaster.intersectObject(this.needlesMesh, false);
-    if (treeHits.length > 0) {
-      const hit = treeHits[0];
-      const localPt = this.treeGroup.worldToLocal(hit.point.clone());
-      // Чуть выносим наружу от оси ствола, чтобы шарик красиво сидел на кончике ветки
-      const radial = Math.hypot(localPt.x, localPt.z) || 0.01;
-      localPt.x *= (radial + 0.09) / radial;
-      localPt.z *= (radial + 0.09) / radial;
-      this._addUserBauble(localPt);
+    // Уточняем попадание по ближайшей свободной ветке.
+    const [hit] = this.raycaster.intersectObject(this.needlesMesh, false);
+    if (hit) {
+      this._addUserBauble(this.treeGroup.worldToLocal(hit.point));
       return;
     }
 
     this.fireworks.launch((ndc.x + 1) / 2, (1 - ndc.y) / 2, this.motion.matches);
   }
 
-  _addUserBauble(localPos) {
+  _addUserBauble(target) {
+    const mount = this.mounts.place(target);
+    if (!mount) return;
+    const { position: localPos, scale, drop } = mount;
     const { active, previous, palette } = this.styleWave;
     const colors = (active ? previous : palette).colors;
     const hex = colors[this.state.userOrnaments % colors.length];
@@ -492,7 +497,7 @@ export class WinterScene {
     });
     const sphere = new THREE.Mesh(this.baubleGeo, mat);
     const cap = new THREE.Mesh(this.capGeo, this.capMat);
-    cap.position.y = 0.115;
+    cap.position.y = ballRadius;
 
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
       map: this.glowTex,
@@ -505,9 +510,12 @@ export class WinterScene {
     halo.scale.set(0.46, 0.46, 1);
 
     grp.add(sphere, cap, halo);
-    grp.scale.set(0.01, 0.01, 0.01);
+    grp.scale.setScalar(scale);
     this.treeGroup.add(grp);
-    this.userBaubles.push({ grp, age: 0, mat, halo, from: mat.color.clone() });
+    this.userBaubles.push({
+      grp, age: this.motion.matches ? 1 : 0, mat, halo, from: mat.color.clone(),
+      scale, drop, anchorY: localPos.y + drop,
+    });
 
     const wp = this.treeGroup.localToWorld(localPos.clone());
     this._spawn3DBurst(wp, 26, [hex, 0xfef08a, 0xffffff]);
@@ -715,7 +723,8 @@ export class WinterScene {
         ub.age += dt;
         const p = Math.min(1, ub.age / 0.42);
         const bounce = p < 0.65 ? (p / 0.65) * 1.18 : 1.18 - ((p - 0.65) / 0.35) * 0.18;
-        ub.grp.scale.setScalar(bounce);
+        ub.grp.scale.setScalar(ub.scale * bounce);
+        ub.grp.position.y = ub.anchorY - ub.drop * bounce;
       }
       ub.halo.material.opacity = 0.45 + 0.35 * Math.sin(t * 3.2 + i) + st.beatPulse * 0.25;
     }
