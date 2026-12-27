@@ -5,10 +5,12 @@ import {
   SITE_URL,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=2';
+} from './holidays.js?v=12';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=9';
-import { WinterScene } from './tree-scene.js?v=9';
+import { BellsAudioEngine } from './bells-audio.js?v=12';
+import { WinterScene } from './tree-scene.js?v=12';
+import { setupMagic, countdown } from './celebration.js?v=12';
+import { revealGreeting } from './greeting-reveal.js?v=11';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -80,6 +82,8 @@ for (const tr of TRACK_OPTIONS) {
 selectTrack.value = cfg.track;
 
 let noteVisible = true;
+let noteReady = isPreviewLit;
+let finishGreeting;
 let ignited = isPreviewLit;
 let fortuneIdx = Math.floor(Math.random() * Math.max(1, fortunes.length));
 let toastTimer = null;
@@ -105,19 +109,46 @@ function closePopovers() {
 }
 
 const audio = new BellsAudioEngine({
-  onBeat: (amt) => scene.pulseBeat(amt),
+  onBeat: (amt) => { if (audio.playing && !document.hidden) scene.pulseBeat(amt); },
 });
 audio.setTrack(cfg.track, false);
 audio.setSoundMode(cfg.sound);
 
 function effectsAudible() {
-  return !isPreviewIntro && !isPreviewLit && (!ignited || audio.playing);
+  return !isPreviewIntro && !isPreviewLit && !document.hidden && (!ignited || audio.playing);
+}
+
+function ring(id, height) {
+  if (effectsAudible()) audio.glass(id, height);
+}
+const openBall = setupMagic(ui, cfg, ring, closePopovers);
+let yearTimer;
+function celebrate(midnight) {
+  const year = document.getElementById('year-flare');
+  clearTimeout(yearTimer);
+  year.hidden = false;
+  document.body.classList.add('celebrating');
+  if (midnight) {
+    for (const dlg of document.querySelectorAll('dialog[open]')) dlg.close();
+    closePopovers();
+    scene.launchFireworkSalvo(true);
+    if (effectsAudible() && audio.ctx?.state === 'running') audio.midnight();
+  } else if (effectsAudible()) audio.playIgnitionSound(3.1);
+  yearTimer = setTimeout(() => {
+    year.hidden = true;
+    document.body.classList.remove('celebrating');
+  }, scene.motion.matches ? 3000 : 7800);
 }
 
 const scene = new WinterScene(canvas, {
   ignited: isPreviewLit,
   setting: cfg.setting,
   preset: cfg.preset,
+  onChime: (id, height, personal) => {
+    ring(id, height);
+    if (personal) openBall();
+  },
+  onFinale: () => celebrate(false),
   onStarTap: (flight) => {
     if (effectsAudible()) audio.playWishLaunchSound(flight);
   },
@@ -133,6 +164,7 @@ const scene = new WinterScene(canvas, {
     }
   },
   onGiftTap: (delay) => {
+    finishGreeting?.();
     wishPopover.classList.add('is-hidden');
     document.body.classList.add('gift-open');
     if (effectsAudible()) audio.playGiftSound(delay);
@@ -140,6 +172,7 @@ const scene = new WinterScene(canvas, {
   onGiftDismiss: closePopovers,
   onFortune: openFortune,
 });
+countdown(ui, () => celebrate(true));
 
 
 const btnMusic = document.getElementById('btn-music');
@@ -155,17 +188,28 @@ function getSoundLabel(id) {
 }
 
 function syncUI() {
+  audio.fireplace(cfg.setting === 'salon' && audio.playing && effectsAudible());
   btnMusic.classList.toggle('is-playing', audio.playing);
   iconPlay.classList.toggle('is-hidden', audio.playing);
   iconEq.classList.toggle('is-hidden', !audio.playing);
   btnSoundMode.textContent = getSoundLabel(audio.soundMode);
 
   document.body.classList.toggle('lit', ignited);
-  document.body.classList.toggle('reading', ignited && noteVisible);
+  document.body.classList.toggle('reading', noteReady && noteVisible);
   introOverlay.classList.toggle('is-hidden', ignited);
-  greetingSheet.classList.toggle('is-hidden', !ignited || !noteVisible);
-  restoreBtn.classList.toggle('is-hidden', !ignited || noteVisible);
+  greetingSheet.classList.toggle('is-hidden', !noteReady || !noteVisible);
+  restoreBtn.classList.toggle('is-hidden', !noteReady || noteVisible);
+  btnToggleNote.hidden = !noteReady;
   btnToggleNote.textContent = noteVisible ? ui.hideCard : ui.showCard;
+}
+
+function showGreeting(star) {
+  const show = () => {
+    noteReady = true;
+    syncUI();
+  };
+  if (scene.motion.matches || scene.reveal.gift || document.hidden) return show();
+  finishGreeting = revealGreeting(greetingSheet, star, show, () => { finishGreeting = null; });
 }
 
 function igniteCard() {
@@ -173,7 +217,7 @@ function igniteCard() {
   closePopovers();
   ignited = true;
   noteVisible = true;
-  const arrival = scene.ignite();
+  const arrival = scene.ignite(showGreeting);
   if (!isPreviewIntro && !isPreviewLit) {
     audio.playIgnitionSound(arrival);
     audio.start({ delaySec: arrival + .24 });
@@ -188,6 +232,9 @@ function triggerSnowGlobeAction() {
 }
 
 function openFortune() {
+  scene.collectGift();
+  document.getElementById('gift-progress').textContent =
+    ui.gifts + ' · ' + scene.opened.size + ' / ' + scene.giftBoxes.length;
   wishPopover.classList.add('is-hidden');
   if (fortunes.length > 0) {
     fortuneText.textContent = fortunes[fortuneIdx % fortunes.length];
@@ -198,7 +245,9 @@ function openFortune() {
 }
 
 document.addEventListener('visibilitychange', () => {
+  audio.fireplace(cfg.setting === 'salon' && audio.playing && effectsAudible());
   if (document.hidden) {
+    finishGreeting?.();
     if (scene.reveal.gift) {
       closePopovers();
       scene.reveal.finish();
@@ -282,9 +331,15 @@ document.getElementById('btn-preset').addEventListener('click', () => {
   }
 });
 
-btnToggleNote.addEventListener('click', () => { noteVisible = !noteVisible; syncUI(); });
-btnMinimizeNote.addEventListener('click', () => { noteVisible = false; syncUI(); });
-restoreBtn.addEventListener('click', () => { noteVisible = true; syncUI(); });
+function toggleNote() {
+  if (!noteReady) return;
+  finishGreeting?.();
+  noteVisible = !noteVisible;
+  syncUI();
+}
+btnToggleNote.addEventListener('click', toggleNote);
+btnMinimizeNote.addEventListener('click', toggleNote);
+restoreBtn.addEventListener('click', toggleNote);
 
 // Поддержка встряхивания телефона (эффект «снежного шара»)
 let lastShakeTime = 0;
@@ -304,6 +359,7 @@ if (typeof window.DeviceMotionEvent !== 'undefined') {
 
 // Горячие клавиши на десктопе
 window.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
   if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) {
     if (e.key === 'Escape') closePopovers();
     return;
@@ -331,7 +387,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'f') { scene.launchFireworkSalvo(); }
   else if (k === 's') { triggerSnowGlobeAction(); }
   else if (k === 'b') { audio.ringWelcomeChime(); scene.spawnSparkBurst(); }
-  else if (k === 'h') { noteVisible = !noteVisible; syncUI(); }
+  else if (k === 'h') toggleNote();
 });
 
 window.addEventListener('message', (e) => {
@@ -344,12 +400,15 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (!e.data || e.data.type !== 'preview-mode') return;
+  finishGreeting?.();
   closePopovers();
   if (e.data.mode === 'intro') {
+    noteReady = false;
     ignited = false;
     scene.setIgnitedImmediate(false);
     syncUI();
   } else if (e.data.mode === 'lit') {
+    noteReady = true;
     ignited = true;
     noteVisible = true;
     scene.setIgnitedImmediate(true);

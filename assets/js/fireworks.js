@@ -146,13 +146,22 @@ export class Fireworks {
     this.started = 0;
   }
 
-  salvo(reduced) {
+  salvo(reduced, midnight = false) {
+    if (midnight) this.clear();
     if (this.queue.length || (reduced && this.active.size)) return;
     const portrait = this.camera.aspect < 1.05;
     const shots = portrait
       ? [[0, .23, .235], [.48, .78, .31], [1.19, .26, .26], [2, .77, .225], [2.14, .21, .245]]
       : [[0, .495, .265], [.48, .867, .32], [1.19, .34, .172], [2, .86, .29], [2.14, .475, .24]];
     this.queue = reduced ? [] : shots.slice(1);
+    if (midnight && !reduced) {
+      // Три волны с паузами между ними, пока звучат двенадцать ударов.
+      for (const offset of [5, 10]) {
+        for (const [delay, x, y] of shots) {
+          this.queue.push([offset + delay, offset === 5 ? 1-x : x, y]);
+        }
+      }
+    }
     this.started = performance.now();
     this.next = 0;
     this.launch(shots[0][1], shots[0][2], reduced, this.started);

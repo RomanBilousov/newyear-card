@@ -23,9 +23,11 @@ export function garland(random) {
     uniforms: {
       echo: { value: -1 }, fade: { value: 0 }, time: { value: 0 }, wave: { value: 0 }, scale: { value: 1 },
       crest: { value: -1 },
+      beats: { value: new Float32Array(3).fill(-2) }, finale: { value: 0 },
     },
     vertexShader: `
       uniform float time, wave, scale, echo, crest, fade;
+      uniform float beats[3], finale;
       attribute vec3 bulbColor;
       varying vec3 tint;
       attribute float phase;
@@ -39,7 +41,13 @@ export function garland(random) {
         float lit = max(fade, smoothstep(-.12,.27,front));
         float style = 1.-smoothstep(0.,.36,abs(crest-position.y));
         float glint = max(style, 1.-smoothstep(0.,.52,abs(echo-position.y)));
-        power = 1.25 * max(lit,style) * flicker;
+        float music = 0.;
+        for (int i = 0; i < 3; i++) {
+          float d = abs(beats[i] - position.y - .18*sin(phase));
+          music = max(music,1.-smoothstep(0.,.53,d));
+        }
+        glint = max(glint, max(music*.67, finale));
+        power = 1.25 * max(max(lit,style),finale) * flicker;
         tint = mix(bulbColor,vec3(1.,.82,.47),.7*glint);
         power *= 1.+1.1*glint;
         gl_PointSize = (1.+.38*glint) * scale * (.105 + .18 * fract(phase) + .17 * flare) / -eye.z;

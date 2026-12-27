@@ -1,13 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
 import { OrnamentMounts, ballRadius } from './ornament-mounts.js?v=8';
-import { garland, topper } from './lights.js?v=9';
+import { garland, topper } from './lights.js?v=12';
+import { keepsake, OrnamentMotion } from './ornament-motion.js?v=12';
+import { Landscape } from './landscape.js?v=12';
+import { Frost } from './frost.js?v=12';
 import { Ignition } from './ignition.js?v=9';
 import { StyleWave } from './style-wave.js?v=7';
-import { Fireworks } from './fireworks.js?v=4';
-import { Snowstorm } from './snowstorm.js?v=5';
+import { Fireworks } from './fireworks.js?v=12';
+import { Snowstorm } from './snowstorm.js?v=12';
 import { WishStar } from './wish-star.js?v=6';
-import { gifts } from './gifts.js?v=6';
+import { gifts } from './gifts.js?v=10';
 import { GiftReveal } from './gift-reveal.js?v=6';
 
 const TAU = Math.PI * 2;
@@ -126,6 +129,8 @@ export class WinterScene {
     onGiftTap,
     onFortune,
     onGiftDismiss,
+    onChime,
+    onFinale,
     interactive = true,
     ignited = false,
     setting = 'lake',
@@ -136,6 +141,10 @@ export class WinterScene {
     this.onOrnamentPlaced = onOrnamentPlaced || null;
     this.onGiftTap = onGiftTap;
     this.onGiftDismiss = onGiftDismiss;
+    this.onChime = onChime;
+    this.onFinale = onFinale;
+    this.opened = new Set();
+    this.beats = [];
     this.interactive = interactive;
     this.warm = setting === 'salon';
     this.motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -178,6 +187,9 @@ export class WinterScene {
 
     this.raycaster = new THREE.Raycaster();
     this.userBaubles = [];     // анимированные шарики, повешенные пользователем
+    this.ornamentMotion = new OrnamentMotion(this);
+    this.landscape = new Landscape(canvas.parentElement, this.warm);
+    this.frost = new Frost(canvas, this.motion);
     this.fireworks = new Fireworks(this.scene, this.camera, canvas, onFireworkSound, (position, color) => {
       this.fwLight.position.copy(position);
       this.fwLight.color.setRGB(...color);
@@ -252,6 +264,7 @@ export class WinterScene {
     key.position.set(5.5, 9.5, 6.5);
     const rim = new THREE.DirectionalLight(this.warm ? 0xffa552 : 0x8adfff, 3);
     rim.position.set(-6, 5, -5);
+    this.rim = rim;
     this.scene.add(sky, key, rim);
 
     // Живые внутренние огни ёлки (разгораются при «Зажечь ёлку» и дышат под колокольчики)
@@ -320,6 +333,8 @@ export class WinterScene {
     this.baubleGeo = new THREE.SphereGeometry(ballRadius, 24, 16);
     this.capGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.042, 10);
     this.capMat = new THREE.MeshStandardMaterial({ color: 0xefba60, metalness: 0.8, roughness: 0.25 });
+    const mount = this.mounts.place(new THREE.Vector3(0, 1.84, 1), 1.85);
+    this.keepsake = keepsake(this, this.warm, mount);
     const lacquer = new THREE.MeshPhysicalMaterial({
       metalness: 0.68, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.08,
     });
@@ -348,6 +363,7 @@ export class WinterScene {
       caps.setMatrixAt(i, obj.matrix);
     }
     this.baubles = balls;
+    this.caps = caps;
     this.treeGroup.add(balls, caps);
   }
 
@@ -400,6 +416,8 @@ export class WinterScene {
         return;
       }
       this.state.dragging = true;
+      this.wiping = this.frost.nearEdge(e.clientX, e.clientY);
+      this.frost.touch(e.clientX, e.clientY, false);
       this.state.dragMoved = false;
       this.state.lastX = this.startX = e.clientX;
       this.state.lastY = this.startY = e.clientY;
@@ -408,6 +426,7 @@ export class WinterScene {
     });
 
     c.addEventListener('pointermove', (e) => {
+      if (!this.reveal.gift) this.frost.touch(e.clientX, e.clientY, this.state.dragging);
       const rect = c.getBoundingClientRect();
       this.state.pointerNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.state.pointerNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -418,6 +437,7 @@ export class WinterScene {
       if (Math.hypot(e.clientX - this.startX, e.clientY - this.startY) > 4) this.state.dragMoved = true;
       this.state.lastX = e.clientX;
       this.state.lastY = e.clientY;
+      if (this.wiping) return;
 
       this.state.rotY += dx * 0.0095;
       this.state.targetPolar = Math.max(1.18, Math.min(1.52, this.state.targetPolar - dy * 0.006));
@@ -455,6 +475,9 @@ export class WinterScene {
       return;
     }
 
+    const [hit] = this.raycaster.intersectObject(this.needlesMesh, false);
+    if (this.ornamentMotion.tap(hit?.distance ?? Infinity)) return;
+
     // 2. Клик по 3D-подаркам под ёлкой!
     const giftHits = this.raycaster.intersectObjects(this.giftBoxes, true);
     if (giftHits.length > 0) {
@@ -467,7 +490,6 @@ export class WinterScene {
     }
 
     // Уточняем попадание по ближайшей свободной ветке.
-    const [hit] = this.raycaster.intersectObject(this.needlesMesh, false);
     if (hit) {
       this._addUserBauble(this.treeGroup.worldToLocal(hit.point));
       return;
@@ -578,18 +600,25 @@ export class WinterScene {
     return this.styleWave.change(palette, this.motion.matches);
   }
 
-  ignite() {
+  ignite(onLit) {
     this.state.ignited = true;
+    this.onLit = onLit;
     return this.ignition.start(this.motion.matches);
   }
 
   setIgnitedImmediate(flag) {
+    this.onLit = null;
     this.state.ignited = flag;
     this.ignition.setLit(flag);
   }
 
   pulseBeat(amount = 0.45) {
     this.state.beatPulse = Math.min(1.0, this.state.beatPulse + amount);
+    const now = performance.now();
+    if (!this.motion.matches && (!this.beats.length || now - this.beats[0] > 170)) {
+      this.beats.unshift(now);
+      this.beats.length = Math.min(3, this.beats.length);
+    }
   }
 
   spawnSparkBurst() {
@@ -598,15 +627,17 @@ export class WinterScene {
     this._spawn3DBurst(wp, 42, [0xfef08a, 0xfbbf24, 0xffffff, 0x93c5fd]);
   }
 
-  launchFireworkSalvo() {
-    this.fireworks.salvo(this.motion.matches);
+  launchFireworkSalvo(midnight = false) {
+    this.fireworks.salvo(this.motion.matches, midnight);
   }
 
   openGift(gift) {
     if (!gift) {
       const point = new THREE.Vector3();
       const distance = box => box.getWorldPosition(point).distanceToSquared(this.camera.position);
-      gift = this.giftBoxes.reduce((a, b) => distance(a) < distance(b) ? a : b);
+      const remaining = this.giftBoxes.filter(box => !this.opened.has(box));
+      gift = (remaining.length ? remaining : this.giftBoxes)
+        .reduce((a, b) => distance(a) < distance(b) ? a : b);
     }
     const delay = this.reveal.open(gift, this.motion.matches);
     this.onGiftTap?.(delay);
@@ -614,6 +645,12 @@ export class WinterScene {
 
   triggerSnowGlobe() {
     return this.storm.start(this.motion.matches);
+  }
+
+  collectGift() {
+    if (!this.reveal.gift || this.opened.has(this.reveal.gift)) return;
+    this.opened.add(this.reveal.gift);
+    this.pendingFinale = this.opened.size === this.giftBoxes.length;
   }
 
   launchShootingStar() {
@@ -662,7 +699,12 @@ export class WinterScene {
     uniforms.wave.value = fading ? 0 : level * 5;
     uniforms.echo.value = echo;
     uniforms.time.value = this.motion.matches ? 0 : t;
-    this.lights.visible = level > 0 || this.styleWave.active;
+    const finale = this.storm.golden ? this.storm.shine : 0;
+    uniforms.finale.value = finale;
+    for (let i = 0; i < 3; i++) {
+      uniforms.beats.value[i] = this.beats[i] === undefined ? -2 : (t-this.beats[i]/1000)*5.8;
+    }
+    this.lights.visible = level > 0 || this.styleWave.active || finale > 0;
     const shine = Math.max(this.storm.shine, this.wishStar.shine, this.styleWave.shine, flash);
     this.star.material.emissiveIntensity = star * .83 + shine * 2;
     this.star.scale.setScalar(1 + shine * .32);
@@ -675,7 +717,7 @@ export class WinterScene {
     this.treeLightLow.intensity = THREE.MathUtils.smoothstep(level, .04, .32) * (3 + this.state.beatPulse);
     this.treeLightMid.intensity = THREE.MathUtils.smoothstep(level, .32, .59) * 3;
     this.starLight.intensity = .48 * star + 1.8 * shine;
-    this.snowPoints.visible = !this.motion.matches;
+    this.snowPoints.visible = !this.motion.matches && !this.warm;
     this.snowMat.opacity = this.warm ? 0.35 : 0.73;
   }
 
@@ -685,6 +727,9 @@ export class WinterScene {
     this._lastTime = now;
     const t = now / 1000;
     const st = this.state;
+    const fire = this.landscape.draw(t, st.cssWidth, st.cssHeight, this.motion.matches);
+    if (this.warm) this.rim.intensity = 1.2 + 3.6 * (fire ?? .66);
+    this.frost.update(now, st.cssWidth, st.cssHeight);
 
     st.beatPulse = Math.max(0, st.beatPulse - dt * 2.1);
     this.ignition.update(now, this.lights.material.uniforms.scale.value);
@@ -693,7 +738,8 @@ export class WinterScene {
     const stormTurn = this.storm.update(now, this.lights.material.uniforms.scale.value);
     // Верхушка на оси вращения. Проекция учитывает и зум, и место под текст.
     this.starGroup.getWorldPosition(this.topperNdc).project(this.camera);
-    const turn = this.wishStar.update(now, this.canvas, this.topperNdc) ?? stormTurn;
+    const wishTurn = this.wishStar.update(now, this.canvas, this.topperNdc);
+    const turn = this.storm.golden ? stormTurn : wishTurn ?? stormTurn;
     if (!st.dragging) {
       if (turn !== undefined) {
         st.rotY += turn;
@@ -707,6 +753,7 @@ export class WinterScene {
     }
 
     this.treeGroup.rotation.y = st.rotY;
+    this.ornamentMotion.update(now);
     this.starGroup.rotation.y = -st.rotY;
     this.styleWave.update(now, this.lights.material.uniforms.scale.value);
     this._updateLights(t);
@@ -788,6 +835,17 @@ export class WinterScene {
 
     this.renderer.render(this.scene, this.camera);
     this.reveal.render(this.renderer, this.camera, st, now);
+    if (this.pendingFinale && !this.reveal.gift && !this.ignition.active && !document.hidden) {
+      this.pendingFinale = false;
+      this.storm.stop();
+      this.storm.start(this.motion.matches, now, true);
+      this.onFinale?.();
+    }
+    if (this.onLit && !this.ignition.active) {
+      const done = this.onLit;
+      this.onLit = null;
+      done(this.topperNdc);
+    }
   }
 
   destroy() {

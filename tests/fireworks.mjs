@@ -38,6 +38,18 @@ test('При сокращённом движении запускается од
   assert.equal(flashes.length, 0);
 });
 
+test('В полночь три волны салюта, при сокращении движения одна ракета', () => {
+  for (const reduced of [true, false]) {
+    const { fireworks, scene, sounds } = setup(1280, 720);
+    fireworks.salvo(reduced, true);
+    for (let ms = 0; ms <= 17000; ms += 50) fireworks.update(fireworks.started + ms);
+    for (const phase of ['launch','burst']) {
+      assert.equal(sounds.filter(s => s.phase === phase).length, reduced ? 1 : 15);
+    }
+    assert.equal(scene.children.length, 0);
+  }
+});
+
 test('Частые нажатия ограничены, при уходе со страницы серия отменяется', () => {
   const { fireworks, scene, sounds } = setup(1280, 720);
   for (let i = 0; i < 16; i++) fireworks.salvo(false);
