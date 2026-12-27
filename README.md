@@ -4,7 +4,7 @@
 
 ## Состояние проекта
 
-GitHub Pages публикует открытку из корня ветки `main` [репозитория](https://github.com/RomanBilousov/newyear-card). До выпуска проверяйте результат кнопкой «Открыть превью». Ссылка для отправки указывает на `newyear.romanbilousov.com`.
+[Открытка](https://newyear.romanbilousov.com/) работает на Railway. Для окружения `production` подключена ветка `main` [репозитория](https://github.com/RomanBilousov/newyear-card). До выпуска проверяйте результат кнопкой «Открыть превью». Ссылка для отправки указывает на `newyear.romanbilousov.com`.
 
 Работу ведём в [GitHub Project № 41](https://github.com/users/RomanBilousov/projects/41). Изменения проверяем в рабочей ветке и передаём на проверку через PR. Слияние в `main` выполняет Роман.
 
@@ -47,7 +47,7 @@ GitHub Pages публикует открытку из корня ветки `mai
 
 ## Стек
 
-Статический HTML5 + CSS3 + ES-модули (JavaScript) + локальный бандл `three.module.min.js` (v0.170, MIT) без внешних CDN, сборщиков и бэкенда. Рассчитан на прямой хостинг на GitHub Pages.
+Статический HTML5 + CSS3 + ES-модули (JavaScript) + локальный бандл `three.module.min.js` (v0.170, MIT) без внешних CDN, сборщиков и бэкенда.
 
 ## Локальный запуск и проверка
 
@@ -59,15 +59,9 @@ python3 -m http.server 8080
 
 Запустите `node --test tests/*.mjs` на Node.js 22 для проверки ссылок, отсчёта, созвездий, подарков и эффектов. Для просмотра открытки Node.js не нужен.
 
-## Настройка домена на GitHub Pages (после публикации)
+## Проверка выпуска
 
-1. В настройках репозитория GitHub: **Settings → Pages → Source: Deploy from a branch (`main` / root)**.
-2. Файл `CNAME` уже содержит `newyear.romanbilousov.com`.
-3. В **Cloudflare DNS** для `romanbilousov.com` добавить запись:
-   - Тип: `CNAME`
-   - Имя: `newyear`
-   - Цель: `romanbilousov.github.io`
-   - Proxy status: сначала **DNS only** до выпуска сертификата GitHub Pages (затем можно включить Proxied при желании).
+После слияния в `main` проверьте коммит и статус сборки сервиса `newyear-card` в Railway, затем откройте [открытку](https://newyear.romanbilousov.com/) и [конструктор](https://newyear.romanbilousov.com/create/). На 27.12.2026 GitHub Pages отключён. Файл `CNAME` остался от прежней настройки.
 
 ## Документация
 
