@@ -11,14 +11,14 @@ import {
   SETTINGS,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=13';
+} from './holidays.js?v=14';
 import {
   buildCardUrl,
   decodeCardConfig,
   encodeCardConfig,
   getDefaultCardConfig,
   resolveCardText,
-} from './codec.js?v=13';
+} from './codec.js?v=14';
 import { BellsAudioEngine } from './bells-audio.js?v=13';
 
 const HISTORY_KEY = 'rb_newyear_card_history_v1';
@@ -33,6 +33,9 @@ let previewTimer = null;
 const inpHoliday = document.getElementById('inp-holiday');
 const inpSetting = document.getElementById('inp-setting');
 const inpName = document.getElementById('inp-name');
+const nameHint = document.getElementById('name-hint');
+const defaultNameHint = nameHint.textContent;
+const defaultNamePlaceholder = inpName.placeholder;
 const roleGroup = document.getElementById('role-group');
 const langGroup = document.getElementById('lang-group');
 const formalityWrap = document.getElementById('formality-wrap');
@@ -181,14 +184,20 @@ function getShareMessage() {
   const hol = getHoliday(state.holiday);
   const ui = hol.ui[state.lang] || hol.ui.ru;
   const prefix = state.formal ? ui.sharePrefixFormal : ui.sharePrefixInformal;
-  const named = state.name ? `${state.name}, ` : '';
-  return `${named}${prefix}\n${getPublicUrl()}`;
+  const name = state.name.trim();
+  const message = name && state.lang === 'ua' ? prefix.replace(/^З /, 'з ') : prefix;
+  return (name ? name + ', ' : '') + message + '\n' + getPublicUrl();
 }
 
 function syncAll({ updateFrame = true } = {}) {
   inpHoliday.value = state.holiday;
   inpSetting.value = state.setting;
   inpName.value = state.name;
+  const ukrainian = state.lang === 'ua';
+  inpText.lang = ukrainian ? 'uk' : state.lang;
+  inpName.lang = inpText.lang;
+  nameHint.textContent = ukrainian ? 'Укажи имя в звательном падеже или оставь поле пустым' : defaultNameHint;
+  inpName.placeholder = ukrainian ? 'Например, Олено, Андрію или Дорогі друзі' : defaultNamePlaceholder;
   inpSignature.value = state.signature;
   inpShowSite.checked = state.showSite;
   inpTrack.value = state.track;
@@ -208,7 +217,9 @@ function syncAll({ updateFrame = true } = {}) {
     b.classList.toggle('is-active', b.dataset.lang === state.lang);
   });
   formalityGroup.querySelectorAll('.seg-btn').forEach((b) => {
-    b.classList.toggle('is-active', (b.dataset.formal === '1') === state.formal);
+    const formal = b.dataset.formal === '1';
+    b.textContent = ukrainian ? (formal ? 'На «ви»' : 'На «ти»') : (formal ? 'На «вы»' : 'На «ты»');
+    b.classList.toggle('is-active', formal === state.formal);
   });
   formalityWrap.style.opacity = state.lang === 'en' ? '0.45' : '1';
 

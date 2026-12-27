@@ -5,8 +5,8 @@ import {
   SITE_URL,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=13';
-import { readConfigFromLocation, resolveCardText } from './codec.js?v=13';
+} from './holidays.js?v=14';
+import { readConfigFromLocation, resolveCardText } from './codec.js?v=14';
 import { BellsAudioEngine } from './bells-audio.js?v=13';
 import { WinterScene } from './tree-scene.js?v=12';
 import { setupMagic, countdown } from './celebration.js?v=12';
@@ -19,7 +19,8 @@ const isPreview = isPreviewLit || isPreviewIntro;
 
 const cfg = readConfigFromLocation(window.location);
 const hol = getHoliday(cfg.holiday);
-const ui = hol.ui[cfg.lang] || hol.ui.ru;
+const labels = hol.ui[cfg.lang] || hol.ui.ru;
+const ui = cfg.formal ? labels : { ...labels, ...labels.informal };
 const fortunes = (hol.fortunes && (hol.fortunes[cfg.lang] || hol.fortunes.ru)) || [];
 
 document.documentElement.lang = cfg.lang === 'ua' ? 'uk' : cfg.lang;
@@ -68,6 +69,9 @@ for (const [id, label] of [
   button.querySelector('span').textContent = label;
 }
 document.getElementById('wish-title').textContent = ui.wishTitle;
+for (const id of ['btn-wish-close', 'btn-fortune-close']) {
+  document.getElementById(id).setAttribute('aria-label', ui.close);
+}
 wishInput.placeholder = ui.wishPlaceholder;
 document.getElementById('btn-wish-send').textContent = ui.wishSend;
 document.getElementById('fortune-title').textContent = ui.fortuneBtn;
@@ -190,6 +194,8 @@ selectTrack.setAttribute('aria-label', ui.trackLabel);
 btnMusic.setAttribute('aria-label', ui.soundOn);
 const btnToggleNote = document.getElementById('btn-toggle-note');
 const btnMinimizeNote = document.getElementById('btn-minimize-note');
+btnMinimizeNote.setAttribute('aria-label', ui.hideCard);
+btnSoundMode.title = ui.changeSound;
 
 function getSoundLabel(id) {
   const found = SOUND_OPTIONS.find((s) => s.id === id) || SOUND_OPTIONS[0];

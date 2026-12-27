@@ -39,9 +39,9 @@
         <div class="field-group">
           <div class="label-row">
             <label class="field-label" for="inp-name">Кому (имя или обращение)</label>
-            <span class="label-hint">Оставь пустым — будет общее обращение</span>
+            <span class="label-hint" id="name-hint">Оставь пустым — будет общее обращение</span>
           </div>
-          <input id="inp-name" type="text" maxlength="64" class="input-text"
+          <input id="inp-name" aria-describedby="name-hint" type="text" maxlength="64" class="input-text"
             placeholder="Например: Мама, Діма, Олександре, Alex…" autocomplete="off" />
         </div>
 
@@ -161,6 +161,6 @@
     </div>
   </div>
 
-  <script type="module" src="../assets/js/create-app.js?v=13"></script>
+  <script type="module" src="../assets/js/create-app.js?v=14"></script>
 </body>
 </html>
