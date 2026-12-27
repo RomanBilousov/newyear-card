@@ -35,3 +35,15 @@ test('Старые ссылки и пустые параметры открыв�
   const unknown = Buffer.from('{"bg":"unknown","n":"Alex"}').toString('base64url');
   assert.deepEqual(decodeCardConfig(unknown), { ...base, name: 'Alex' });
 });
+
+test('Оркестровая запись передаётся явно, прежний выбор по умолчанию сохранён', () => {
+  for (const { id: lang } of LANGS) {
+    for (const { id: setting } of SETTINGS) {
+      const card = { ...getDefaultCardConfig(), lang, setting, track: 'magic',
+        signature: getDefaultSignature('ny27', getDefaultCardConfig().role, lang) };
+      assert.deepEqual(decodeCardConfig(encodeCardConfig(card)), card);
+    }
+  }
+  assert.equal(decodeCardConfig('eyJuIjoiQW5uYSJ9').track, 'shchedryk');
+  assert.equal(decodeCardConfig('').track, 'shchedryk');
+});

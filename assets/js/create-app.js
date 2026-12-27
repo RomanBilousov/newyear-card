@@ -11,18 +11,21 @@ import {
   SETTINGS,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=2';
+} from './holidays.js?v=13';
 import {
   buildCardUrl,
   decodeCardConfig,
   encodeCardConfig,
   getDefaultCardConfig,
   resolveCardText,
-} from './codec.js?v=2';
+} from './codec.js?v=13';
+import { BellsAudioEngine } from './bells-audio.js?v=13';
 
 const HISTORY_KEY = 'rb_newyear_card_history_v1';
 
 const state = getDefaultCardConfig();
+// Старые ссылки без tr продолжают открываться со «Щедриком».
+state.track = 'magic';
 let previewMode = 'intro'; // 'intro' | 'lit'
 let previewTimer = null;
 
@@ -53,6 +56,31 @@ const previewFrame = document.getElementById('preview-frame');
 const prevModeIntro = document.getElementById('prev-mode-intro');
 const prevModeLit = document.getElementById('prev-mode-lit');
 const historyList = document.getElementById('history-list');
+const btnListen = document.getElementById('btn-listen');
+const player = new BellsAudioEngine({
+  onFallback() {
+    stopListening();
+    showToast('Не удалось загрузить «Зимние чары». Проверьте подключение и попробуйте ещё раз.');
+  },
+});
+
+function stopListening() {
+  if (player.playing) player.stop();
+  btnListen.textContent = 'Слушать';
+}
+
+btnListen.addEventListener('click', () => {
+  if (player.playing) return stopListening();
+  player.setSoundMode(state.sound);
+  player.setTrack(state.track);
+  player.start();
+  if (player.playing) btnListen.textContent = 'Стоп';
+  else showToast('Браузер не поддерживает воспроизведение музыки.');
+});
+btnOpenPreview.addEventListener('click', stopListening);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopListening();
+});
 
 // Build static controls from registries
 function initControls() {
@@ -164,7 +192,12 @@ function syncAll({ updateFrame = true } = {}) {
   inpSignature.value = state.signature;
   inpShowSite.checked = state.showSite;
   inpTrack.value = state.track;
-  inpSound.value = state.sound;
+  inpSound.disabled = state.track === 'magic';
+  inpSound.value = inpSound.disabled ? 'orchestra' : state.sound;
+  if (player.playing) {
+    player.setSoundMode(state.sound);
+    player.setTrack(state.track);
+  }
   inpPreset.value = state.preset;
 
   // Segmented active states

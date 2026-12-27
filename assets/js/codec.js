@@ -15,7 +15,7 @@ import {
   SETTINGS,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=2';
+} from './holidays.js?v=13';
 
 const VALID_LANGS = new Set(LANGS.map((l) => l.id));
 const VALID_SETTINGS = new Set(SETTINGS.map((s) => s.id));
