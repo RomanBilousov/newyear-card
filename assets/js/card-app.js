@@ -8,7 +8,7 @@ import {
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
 import { BellsAudioEngine } from './bells-audio.js?v=9';
-import { WinterScene } from './tree-scene.js?v=9';
+import { WinterScene } from './tree-scene.js?v=10';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';

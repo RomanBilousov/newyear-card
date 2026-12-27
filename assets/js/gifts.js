@@ -62,15 +62,16 @@ export function gifts(warm) {
       part.position.set(x, y, z);
       parent.add(part);
     }
-    // Четыре стенки. Ленты заканчиваются на краях открытого короба.
+    // Стенки и ленты стоят на дне. При наложении боковых граней золотой край мерцает.
     const thickness = .012;
-    const body = h - .035;
+    const body = h - .035 - thickness;
+    const wallY = -h/2 + thickness + body/2;
     box(w, thickness, d, -h/2 + thickness/2, gold);
     for (const side of [-1, 1]) {
-      box(w, body, thickness, -.0175, wraps[color], group, 0, side*(d-thickness)/2);
-      box(thickness, body, d-2*thickness, -.0175, wraps[color], group, side*(w-thickness)/2);
-      box(.067, body, .004, -.0175, gold, group, 0, side*d/2);
-      box(.004, body, .067, -.0175, gold, group, side*w/2);
+      box(w, body, thickness, wallY, wraps[color], group, 0, side*(d-thickness)/2);
+      box(thickness, body, d-2*thickness, wallY, wraps[color], group, side*(w-thickness)/2);
+      box(.067, body, .004, wallY, gold, group, 0, side*d/2);
+      box(.004, body, .067, wallY, gold, group, side*w/2);
     }
     const lid = new T.Group();
     lid.name = 'lid';

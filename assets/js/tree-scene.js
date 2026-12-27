@@ -7,7 +7,7 @@ import { StyleWave } from './style-wave.js?v=7';
 import { Fireworks } from './fireworks.js?v=4';
 import { Snowstorm } from './snowstorm.js?v=5';
 import { WishStar } from './wish-star.js?v=6';
-import { gifts } from './gifts.js?v=6';
+import { gifts } from './gifts.js?v=10';
 import { GiftReveal } from './gift-reveal.js?v=6';
 
 const TAU = Math.PI * 2;
