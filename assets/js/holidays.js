@@ -30,6 +30,11 @@ export const SOUND_OPTIONS = [
   { id: 'orchestra', labelRu: 'Оркестр', labels: { ru: 'Оркестр', ua: 'Оркестр', en: 'Orchestra' } },
 ];
 
+export const SETTINGS = [
+  { id: 'lake', labelRu: 'Северное сияние' },
+  { id: 'salon', labelRu: 'У камина' },
+];
+
 export const PRESET_OPTIONS = [
   { id: 'festive', labelRu: 'Праздник', labels: { ru: 'Праздник', ua: 'Свято', en: 'Festive' } },
   { id: 'cozy', labelRu: 'Тёплое золото', labels: { ru: 'Золото', ua: 'Золото', en: 'Cozy Gold' } },
@@ -46,11 +51,12 @@ export const HOLIDAYS = {
     id: 'ny27',
     labelRu: 'Новый год 2027',
     badge: '2027',
-    scene: 'ascii-tree',
+    scene: 'winter-tree',
     defaults: {
       role: 'friends',
       lang: 'ru',
       formal: false,
+      setting: 'lake',
       preset: 'festive',
       track: 'shchedryk',
       sound: 'bells',
@@ -63,12 +69,11 @@ export const HOLIDAYS = {
     },
     ui: {
       ru: {
+        treeControls: 'Ёлка. Стрелки поворачивают, пробел добавляет игрушку, Enter открывает подарок.',
         pageTitle: 'С Новым 2027 годом!',
         badge: '2027',
-        introNamed: (name) => `${name},`,
-        introGeneric: 'С наступающим 2027!',
-        introSubInformal: (sig) => `Тебе пришло живое поздравление от ${sig === 'Рома' ? 'Ромы' : sig}`,
-        introSubFormal: (sig) => `Для вас — новогодняя открытка от ${sig === 'Роман Белоусов' ? 'Романа Белоусова' : sig}`,
+        introTitle: ['С Новым', 'годом!'],
+        spinHint: 'Поверните ёлку или коснитесь ветки',
         introCta: 'Зажечь ёлку',
         introHint: 'Со звуком настоящих колокольчиков',
         headingNamed: (name) => `${name}, с Новым 2027 годом!`,
@@ -96,12 +101,11 @@ export const HOLIDAYS = {
         sharePrefixFormal: 'С Новым 2027 годом! Приготовил для вас небольшую живую открытку 👇',
       },
       ua: {
+        treeControls: 'Ялинка. Стрілки обертають, пробіл додає прикрасу, Enter відкриває подарунок.',
         pageTitle: 'З Новим 2027 роком!',
         badge: '2027',
-        introNamed: (name) => `${name},`,
-        introGeneric: 'З прийдешнім 2027!',
-        introSubInformal: (sig) => `Тобі надійшло живе привітання від ${sig === 'Рома' ? 'Роми' : sig}`,
-        introSubFormal: (sig) => `Для вас — новорічна листівка від ${sig === 'Роман Білоусов' ? 'Романа Білоусова' : sig}`,
+        introTitle: ['З Новим', 'роком!'],
+        spinHint: 'Поверніть ялинку або торкніться гілки',
         introCta: 'Запалити ялинку',
         introHint: 'Зі звуком справжніх дзвіночків',
         headingNamed: (name) => `${name}, з Новим 2027 роком!`,
@@ -129,12 +133,11 @@ export const HOLIDAYS = {
         sharePrefixFormal: 'З Новим 2027 роком! Підготував для вас живу новорічну листівку 👇',
       },
       en: {
+        treeControls: 'Tree. Use the arrow keys to rotate, Space to add an ornament and Enter to open a gift.',
         pageTitle: 'Happy New Year 2027!',
         badge: '2027',
-        introNamed: (name) => `${name},`,
-        introGeneric: 'Happy New Year 2027',
-        introSubInformal: (sig) => `A little interactive holiday card from ${sig}`,
-        introSubFormal: (sig) => `A holiday greeting from ${sig}`,
+        introTitle: ['Happy', 'New Year!'],
+        spinHint: 'Spin the tree or tap a branch',
         introCta: 'Light the Tree',
         introHint: 'Best enjoyed with bells sound on',
         headingNamed: (name) => `Happy New Year 2027, ${name}!`,

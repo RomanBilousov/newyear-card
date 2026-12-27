@@ -8,16 +8,17 @@ import {
   LANGS,
   PRESET_OPTIONS,
   ROLES,
+  SETTINGS,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js';
+} from './holidays.js?v=2';
 import {
   buildCardUrl,
   decodeCardConfig,
   encodeCardConfig,
   getDefaultCardConfig,
   resolveCardText,
-} from './codec.js';
+} from './codec.js?v=2';
 
 const HISTORY_KEY = 'rb_newyear_card_history_v1';
 
@@ -27,6 +28,7 @@ let previewTimer = null;
 
 // DOM refs
 const inpHoliday = document.getElementById('inp-holiday');
+const inpSetting = document.getElementById('inp-setting');
 const inpName = document.getElementById('inp-name');
 const roleGroup = document.getElementById('role-group');
 const langGroup = document.getElementById('lang-group');
@@ -59,6 +61,10 @@ function initControls() {
     opt.value = hol.id;
     opt.textContent = hol.labelRu;
     inpHoliday.appendChild(opt);
+  }
+
+  for (const setting of SETTINGS) {
+    inpSetting.add(new Option(setting.labelRu, setting.id));
   }
 
   for (const role of ROLES) {
@@ -153,6 +159,7 @@ function getShareMessage() {
 
 function syncAll({ updateFrame = true } = {}) {
   inpHoliday.value = state.holiday;
+  inpSetting.value = state.setting;
   inpName.value = state.name;
   inpSignature.value = state.signature;
   inpShowSite.checked = state.showSite;
@@ -238,7 +245,7 @@ function saveToHistory() {
   const roleMeta = getRoleMeta(state.role);
   const entry = {
     name: state.name || 'Общее поздравление',
-    tags: `${roleMeta.labelRu} · ${state.lang.toUpperCase()}`,
+    tags: `${roleMeta.labelRu} · ${state.lang.toUpperCase()} · ${inpSetting.selectedOptions[0].textContent}`,
     url: pubUrl,
     code,
     ts: Date.now(),
@@ -307,6 +314,7 @@ function renderHistory() {
 initControls();
 
 inpHoliday.addEventListener('change', (e) => { state.holiday = e.target.value; syncAll(); });
+inpSetting.addEventListener('change', () => { state.setting = inpSetting.value; syncAll(); });
 inpName.addEventListener('input', (e) => { state.name = e.target.value; syncAll(); });
 
 formalityGroup.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -361,14 +369,14 @@ prevModeIntro.addEventListener('click', () => {
   previewMode = 'intro';
   prevModeIntro.classList.add('is-active');
   prevModeLit.classList.remove('is-active');
-  previewFrame.contentWindow?.postMessage({ type: 'preview-mode', mode: 'intro' }, '*');
+  previewFrame.contentWindow?.postMessage({ type: 'preview-mode', mode: 'intro' }, location.origin);
 });
 
 prevModeLit.addEventListener('click', () => {
   previewMode = 'lit';
   prevModeLit.classList.add('is-active');
   prevModeIntro.classList.remove('is-active');
-  previewFrame.contentWindow?.postMessage({ type: 'preview-mode', mode: 'lit' }, '*');
+  previewFrame.contentWindow?.postMessage({ type: 'preview-mode', mode: 'lit' }, location.origin);
 });
 
 document.getElementById('btn-clear-history').addEventListener('click', () => {

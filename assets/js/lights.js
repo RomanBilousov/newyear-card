@@ -1,0 +1,70 @@
+import * as T from '../vendor/three.module.min.js';
+import { height, radius } from './fir.js';
+
+// Ядро, лучи и ореол лампочки рисуются вместе, без отдельного объекта на каждую искру.
+export function garland(random, warm) {
+  const positions = [], phases = [];
+  for (let i = 0; i < 860; i++) {
+    const h = 0.018 + 0.937 * (1 - Math.sqrt(random()));
+    const a = i * 2.4;
+    const r = radius(h) * (0.78 + 0.34 * random());
+    const y = height(h) + 0.05 * Math.cos(5 * a);
+    positions.push(Math.sin(a) * r, y, Math.cos(a) * r);
+    phases.push(random() * 32);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('phase', new T.Float32BufferAttribute(phases, 1));
+  const mat = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.CustomBlending,
+    blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
+    blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+    uniforms: {
+      intensity: { value: 1 }, time: { value: 0 }, wave: { value: 0 }, scale: { value: 1 },
+      tint: { value: new T.Color(warm ? 0xffb65d : 0xffd287) },
+    },
+    vertexShader: `
+      uniform float time, wave, scale, intensity;
+      attribute float phase;
+      varying float power, flare;
+      void main() {
+        vec4 eye = modelViewMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * eye;
+        flare = step(28., phase);
+        float flicker = .84 + .16 * sin(phase + time * (1.2 + .04 * phase));
+        power = intensity * (.56 + .44 * smoothstep(position.y, position.y + .45, wave)) * flicker;
+        gl_PointSize = scale * (.105 + .18 * fract(phase) + .17 * flare) / -eye.z;
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying float power, flare;
+      void main() {
+        vec2 p = abs(gl_PointCoord * 2. - 1.);
+        float r = length(p);
+        float glow = exp(-5. * r) + 1.6 * exp(-15. * r);
+        float rays = flare * exp(-65. * min(p.x, p.y) - 4. * r);
+        vec3 light = tint * (glow + rays) + vec3(1., .91, .67) * exp(-230. * r * r);
+        gl_FragColor = vec4(light * power, 1. - smoothstep(.72, 1., r));
+      }`,
+  });
+  return new T.Points(geo, mat);
+}
+
+export function topper() {
+  const vertices = [];
+  for (let i = 0; i < 16; i++) {
+    const a = Math.PI * i / 8;
+    const r = i % 2 ? 0.15 : i % 4 ? 0.24 : 0.32;
+    for (const side of [-1, 1]) {
+      const b = a + side * Math.PI / 16;
+      vertices.push(0, 0, 0.09, r * Math.sin(a), r * Math.cos(a), 0,
+        0.066 * Math.sin(b), 0.066 * Math.cos(b), 0.01);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  return new T.Mesh(geometry, new T.MeshStandardMaterial({
+    color: 0xffce75, emissive: 0xff9629, roughness: 0.23, metalness: 0.8, side: T.DoubleSide,
+  }));
+}

@@ -5,10 +5,10 @@ import {
   SITE_URL,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js';
-import { readConfigFromLocation, resolveCardText } from './codec.js';
+} from './holidays.js?v=2';
+import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
 import { BellsAudioEngine } from './bells-audio.js';
-import { AsciiTreeScene } from './tree-scene.js';
+import { WinterScene } from './tree-scene.js?v=2';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -24,7 +24,8 @@ document.title = cfg.name ? ui.headingNamed(cfg.name) : ui.pageTitle;
 
 // Безопасное заполнение текстов строго через textContent
 const introOverlay = document.getElementById('intro-overlay');
-const topBar = document.getElementById('top-bar');
+const canvas = document.getElementById('tree-canvas');
+document.body.dataset.scene = cfg.setting;
 const greetingSheet = document.getElementById('greeting-sheet');
 const restoreBtn = document.getElementById('btn-restore-note');
 const fxToast = document.getElementById('fx-toast');
@@ -34,12 +35,13 @@ const fortunePopover = document.getElementById('fortune-popover');
 const fortuneText = document.getElementById('fortune-text');
 
 document.getElementById('intro-badge-text').textContent = ui.badge;
-document.getElementById('intro-title').textContent = cfg.name ? ui.introNamed(cfg.name) : ui.introGeneric;
-document.getElementById('intro-sub').textContent = cfg.formal
-  ? ui.introSubFormal(cfg.signature)
-  : ui.introSubInformal(cfg.signature);
+document.getElementById('intro-title').textContent = ui.introTitle[0];
+document.getElementById('intro-accent').textContent = ui.introTitle[1];
+document.getElementById('intro-sub').textContent = cfg.name;
+canvas.setAttribute('aria-label', ui.treeControls);
+document.getElementById('btn-ignite').title = ui.introHint;
 document.getElementById('btn-ignite-label').textContent = ui.introCta;
-document.getElementById('intro-hint').textContent = ui.introHint;
+document.getElementById('intro-hint').textContent = ui.spinHint;
 
 document.getElementById('greeting-title').textContent = cfg.name
   ? ui.headingNamed(cfg.name)
@@ -97,27 +99,28 @@ const audio = new BellsAudioEngine({
 audio.setTrack(cfg.track, false);
 audio.setSoundMode(cfg.sound);
 
-const scene = new AsciiTreeScene(document.getElementById('tree-canvas'), {
+const scene = new WinterScene(canvas, {
   ignited: isPreviewLit,
-  verticalBias: isPreviewLit ? 0.39 : 0.48,
+  setting: cfg.setting,
+  preset: cfg.preset,
   onStarTap: () => {
-    audio.ringWelcomeChime();
+    if (ignited) audio.ringWelcomeChime();
     scene.pulseBeat(0.8);
   },
   onOrnamentPlaced: (count, normHeight) => {
-    audio.ringOrnamentBell(normHeight);
+    if (ignited) audio.ringOrnamentBell(normHeight);
     if (count === 1 || count % 5 === 0) {
       showFxToast(ui.ornamentToast(count));
     }
   },
   onFireworkBurst: () => {
-    audio.playFireworkSound();
+    if (ignited) audio.playFireworkSound();
   },
   onGiftTap: () => {
     openFortune();
   },
 });
-scene.applyPreset(cfg.preset);
+
 
 const btnMusic = document.getElementById('btn-music');
 const iconPlay = document.getElementById('icon-play');
@@ -137,25 +140,18 @@ function syncUI() {
   iconEq.classList.toggle('is-hidden', !audio.playing);
   btnSoundMode.textContent = getSoundLabel(audio.soundMode);
 
-  if (!ignited) {
-    introOverlay.classList.remove('is-hidden');
-    topBar.classList.add('is-hidden');
-    greetingSheet.classList.add('is-hidden');
-    restoreBtn.classList.add('is-hidden');
-    scene.setVerticalBias(0.48);
-  } else {
-    introOverlay.classList.add('is-hidden');
-    topBar.classList.remove('is-hidden');
-    greetingSheet.classList.toggle('is-hidden', !noteVisible);
-    restoreBtn.classList.toggle('is-hidden', noteVisible);
-    btnToggleNote.textContent = noteVisible ? ui.hideCard : ui.showCard;
-    const isTallDesktop = window.innerWidth >= 720 && window.innerHeight >= 680;
-    scene.setVerticalBias(noteVisible ? (isTallDesktop ? 0.36 : 0.34) : 0.44);
-  }
+  document.body.classList.toggle('lit', ignited);
+  document.body.classList.toggle('reading', ignited && noteVisible);
+  introOverlay.classList.toggle('is-hidden', ignited);
+  greetingSheet.classList.toggle('is-hidden', !ignited || !noteVisible);
+  restoreBtn.classList.toggle('is-hidden', !ignited || noteVisible);
+  btnToggleNote.textContent = noteVisible ? ui.hideCard : ui.showCard;
+  scene.setReading(ignited && noteVisible);
 }
 
 function igniteCard() {
   if (ignited) return;
+  closePopovers();
   ignited = true;
   noteVisible = true;
   scene.ignite();
@@ -172,7 +168,7 @@ function igniteCard() {
 function triggerSnowGlobeAction() {
   closePopovers();
   scene.triggerSnowGlobe();
-  audio.playSnowGlobeSound();
+  if (ignited) audio.playSnowGlobeSound();
   showFxToast(ui.snowGlobeToast);
 }
 
@@ -183,7 +179,7 @@ function openFortune() {
     fortuneIdx = (fortuneIdx + 1) % fortunes.length;
   }
   fortunePopover.classList.remove('is-hidden');
-  audio.ringOrnamentBell(0.75);
+  if (ignited) audio.ringOrnamentBell(0.75);
   scene.spawnSparkBurst();
 }
 
@@ -282,6 +278,18 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closePopovers();
     return;
   }
+  if (e.target === canvas) {
+    if (e.key === 'ArrowLeft') scene.state.rotY -= 0.16;
+    else if (e.key === 'ArrowRight') scene.state.rotY += 0.16;
+    else if (e.key === 'Enter') openFortune();
+    else if (e.key === ' ') scene.addOrnament();
+    if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
+      e.preventDefault();
+      return;
+    }
+  }
+  if (e.key === 'Escape') closePopovers();
+  if (e.target.closest('button, a') && ['Enter', ' '].includes(e.key)) return;
   if (!ignited && (e.code === 'Enter' || e.code === 'Space')) {
     e.preventDefault();
     igniteCard();
@@ -294,10 +302,10 @@ window.addEventListener('keydown', (e) => {
   else if (k === 's') { triggerSnowGlobeAction(); }
   else if (k === 'b') { audio.ringWelcomeChime(); scene.spawnSparkBurst(); }
   else if (k === 'h') { noteVisible = !noteVisible; syncUI(); }
-  else if (k === 'escape') { closePopovers(); }
 });
 
 window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== window.parent) return;
   if (!e.data || e.data.type !== 'preview-mode') return;
   if (e.data.mode === 'intro') {
     ignited = false;

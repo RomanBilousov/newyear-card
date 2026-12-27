@@ -1,75 +1,15 @@
-/**
- * Полноценная 3D-сцена новогодней ёлки на Three.js (WebGL, PBR-материалы, локальный бандл):
- * - пушистая многоярусная ель из ~1,750 объёмных 3D-лапок хвои + снежные шапки + кора ствола
- * - зеркальные стеклянные 3D-шары с золотыми колпачками и отражениями PMREM
- * - золотая спиральная гирлянда из бусин + ~130 светящихся огоньков с мягкими 3D-ореолами
- * - объёмная гранёная 3D-звезда на верхушке + 7 3D-подарков с бантами на снежном холме
- * - 3D-интерактив: raycasting по веткам (вешает 3D-шарик), по подаркам (прыжок + сюрприз),
- *   по звезде (перезвон + падающая звезда), по небу (настоящие сферические 3D-салюты),
- *   3D-снежный шар и свободное вращение/зум камеры.
- */
-
 import * as THREE from '../vendor/three.module.min.js';
+import { buildFir, height, radius } from './fir.js';
+import { garland, topper } from './lights.js';
+import { gifts } from './gifts.js';
 
 const TAU = Math.PI * 2;
 
-export const SCENE_PRESETS = {
-  festive: {
-    name: 'festive',
-    lights: true,
-    garland: true,
-    snow: true,
-    speed: 0.28,
-    skyTop: 0x050a1c,
-    skyMid: 0x0e1d44,
-    fogColor: 0x081026,
-    baubleColors: [0xd92638, 0xf5b935, 0x2563eb, 0x16a34a, 0xe879f9, 0xf8fafc],
-    lightColors: [0xffe07d, 0xff5e7e, 0x56d4ff, 0xffa94d, 0xc77dff],
-    warmLightHex: 0xffc66d,
-    accentLightHex: 0x60a5fa,
-  },
-  cozy: {
-    name: 'cozy',
-    lights: true,
-    garland: true,
-    snow: true,
-    speed: 0.20,
-    skyTop: 0x070917,
-    skyMid: 0x161938,
-    fogColor: 0x0a0d20,
-    baubleColors: [0xf5c451, 0xd4942a, 0xfff1c9, 0xb91c1c, 0xfbbf24],
-    lightColors: [0xffe89e, 0xffc44d, 0xfff4cc, 0xffa838, 0xffd773],
-    warmLightHex: 0xffb84d,
-    accentLightHex: 0xff8c42,
-  },
-  reel: {
-    name: 'reel',
-    lights: true,
-    garland: false,
-    snow: true,
-    speed: 0.34,
-    skyTop: 0x040b18,
-    skyMid: 0x092434,
-    fogColor: 0x061422,
-    baubleColors: [0x10b981, 0x34d399, 0xe2e8f0, 0xfde047, 0x059669],
-    lightColors: [0x6ee7b7, 0xd1fae5, 0xfef08a, 0x34d399, 0xe0f2fe],
-    warmLightHex: 0x6ee7b7,
-    accentLightHex: 0x38bdf8,
-  },
-  frost: {
-    name: 'frost',
-    lights: true,
-    garland: true,
-    snow: true,
-    speed: 0.30,
-    skyTop: 0x040a1e,
-    skyMid: 0x0d214f,
-    fogColor: 0x071230,
-    baubleColors: [0x38bdf8, 0xbae6fd, 0x818cf8, 0xf8fafc, 0xc084fc],
-    lightColors: [0x7dd3fc, 0xe0f2fe, 0xa5b4fc, 0x38bdf8, 0xd8b4fe],
-    warmLightHex: 0x7dd3fc,
-    accentLightHex: 0xa78bfa,
-  },
+// Идентификаторы палитр сохранены для старых ссылок. Праздничная зависит от места.
+const PALETTES = {
+  cozy: { colors: [0xf5c451, 0xd4942a, 0xfff1c9, 0xb91c1c, 0xfbbf24], tint: 0xffb84d },
+  reel: { colors: [0x10b981, 0x34d399, 0xe2e8f0, 0xfde047, 0x059669], tint: 0x6ee7b7 },
+  frost: { colors: [0x38bdf8, 0xbae6fd, 0x818cf8, 0xf8fafc, 0xc084fc], tint: 0x7dd3fc },
 };
 
 const FIREWORK_COLORS = [
@@ -127,97 +67,6 @@ function makeStarFlareTexture(size = 128) {
   return tex;
 }
 
-/** Создаёт объёмную 3D-лапку хвои (скульптурный пучок из 5 перекрещенных игольчатых веточек) */
-function createPineBoughGeometry() {
-  const positions = [];
-  const normals = [];
-
-  function pushTri(a, b, c) {
-    const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
-    const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
-    let nx = aby * acz - abz * acy;
-    let ny = abz * acx - abx * acz;
-    let nz = abx * acy - aby * acx;
-    const len = Math.hypot(nx, ny, nz) || 1;
-    nx /= len; ny /= len; nz /= len;
-    positions.push(...a, ...b, ...c);
-    normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-  }
-
-  // Объёмная игольчатая веточка (призма-пирамидка со слегка приподнятым кончиком)
-  function addShoot(ox, oy, oz, yaw, pitch, len, w, h) {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const xform = (lx, ly, lz) => {
-      // pitch around X, then yaw around Y
-      const y1 = ly * cp - lz * sp;
-      const z1 = ly * sp + lz * cp;
-      const x2 = lx * cy + z1 * sy;
-      const z2 = -lx * sy + z1 * cy;
-      return [ox + x2, oy + y1, oz + z2];
-    };
-
-    const baseL = xform(-w * 0.45, 0, 0);
-    const baseR = xform(w * 0.45, 0, 0);
-    const baseT = xform(0, h * 0.6, 0.04 * len);
-    const midL = xform(-w, h * 0.12, len * 0.45);
-    const midR = xform(w, h * 0.12, len * 0.45);
-    const midT = xform(0, h, len * 0.48);
-    const midB = xform(0, -h * 0.35, len * 0.44);
-    const tip = xform(0, h * 0.36, len);
-
-    // Верхние и боковые грани
-    pushTri(baseL, midL, baseT);
-    pushTri(baseT, midL, midT);
-    pushTri(baseT, midT, midR);
-    pushTri(baseT, midR, baseR);
-    pushTri(midL, tip, midT);
-    pushTri(midT, tip, midR);
-    // Нижние грани для объёма при взгляде снизу
-    pushTri(baseL, midB, midL);
-    pushTri(baseR, midR, midB);
-    pushTri(midL, midB, tip);
-    pushTri(midB, midR, tip);
-  }
-
-  // Центральная ветка + две пары пушистых боковых побегов (настоящая еловая лапа!)
-  addShoot(0, 0, 0, 0, -0.05, 1.0, 0.20, 0.14);
-  addShoot(0, 0.02, 0.18, 0.56, 0.04, 0.68, 0.16, 0.11);
-  addShoot(0, 0.02, 0.18, -0.56, 0.04, 0.68, 0.16, 0.11);
-  addShoot(0, 0.04, 0.46, 0.48, 0.09, 0.52, 0.14, 0.10);
-  addShoot(0, 0.04, 0.46, -0.48, 0.09, 0.52, 0.14, 0.10);
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  return geo;
-}
-
-/** Создаёт объёмную гранёную 5-лучевую 3D-звезду */
-function createFacetedStarGeometry(outerR = 0.34, innerR = 0.14, depth = 0.10) {
-  const positions = [];
-  const ring = [];
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * TAU + Math.PI / 2;
-    const r = i % 2 === 0 ? outerR : innerR;
-    ring.push([Math.cos(a) * r, Math.sin(a) * r, 0]);
-  }
-  const front = [0, 0, depth];
-  const back = [0, 0, -depth];
-
-  for (let i = 0; i < 10; i++) {
-    const p1 = ring[i];
-    const p2 = ring[(i + 1) % 10];
-    positions.push(...front, ...p1, ...p2);
-    positions.push(...back, ...p2, ...p1);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/** Генерирует процедурную карту окружения (звёздная ночь + тёплые огни) для бликов на стеклянных шарах */
 function createNightEnvMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
@@ -246,7 +95,7 @@ function createNightEnvMap(renderer) {
   return rt.texture;
 }
 
-export class AsciiTreeScene {
+export class WinterScene {
   constructor(canvas, {
     onStarTap,
     onOrnamentPlaced,
@@ -254,7 +103,8 @@ export class AsciiTreeScene {
     onGiftTap,
     interactive = true,
     ignited = false,
-    verticalBias = 0.46,
+    setting = 'lake',
+    preset = 'festive',
   } = {}) {
     this.canvas = canvas;
     this.onStarTap = onStarTap || null;
@@ -262,18 +112,18 @@ export class AsciiTreeScene {
     this.onFireworkBurst = onFireworkBurst || null;
     this.onGiftTap = onGiftTap || null;
     this.interactive = interactive;
-    this.verticalBias = verticalBias;
-    this.targetVerticalBias = verticalBias;
+    this.warm = setting === 'salon';
+    this.motion = matchMedia('(prefers-reduced-motion: reduce)');
 
     this.state = {
       preset: 'festive',
       playing: true,
-      speed: 0.28,
-      rotY: 0.45,
-      camPolar: 1.38,       // угол наклона камеры (от вертикали)
-      targetPolar: 1.38,
-      camDist: 9.6,
-      targetDist: 9.6,
+      speed: this.motion.matches ? 0 : 0.052,
+      rotY: 0,
+      camPolar: 1.51,       // угол наклона камеры (от вертикали)
+      targetPolar: 1.51,
+      camDist: 8.55,
+      targetDist: 8.55,
       dragging: false,
       dragMoved: false,
       lastX: 0,
@@ -293,7 +143,7 @@ export class AsciiTreeScene {
     this._initRenderer();
     this._initTextures();
     this._initLightingAndSky();
-    this._buildSnowGround();
+    this._shadow(0, 0, 5.2, 0.92);
     this._buildTree();
     this._buildGifts();
     this._buildSnowfall();
@@ -303,7 +153,6 @@ export class AsciiTreeScene {
     this.rockets = [];         // 3D-ракеты фейерверков
     this.bursts = [];          // сферические 3D-взрывы фейерверков и искр
     this.shootingStars = [];   // 3D-падающие звёзды
-    this.wishFloatEl = null;
 
     this._raf = 0;
     this._lastTime = performance.now();
@@ -311,25 +160,23 @@ export class AsciiTreeScene {
     this._ro.observe(canvas);
     this.resize();
     if (interactive) this._bindPointer();
-    this.applyPreset('festive');
+    this.applyPreset(preset);
     this._loop(this._lastTime);
   }
 
   _initRenderer() {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
+      alpha: true,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(2, Math.max(1.5, window.devicePixelRatio)));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x050a1a);
-    this.scene.fog = new THREE.FogExp2(0x060b1d, 0.068);
+    this.scene.environmentIntensity = 2.5;
     this.scene.environment = createNightEnvMap(this.renderer);
 
     this.camera = new THREE.PerspectiveCamera(40, 1.33, 0.1, 120);
@@ -357,28 +204,12 @@ export class AsciiTreeScene {
   }
 
   _initLightingAndSky() {
-    // Мягкий лунный свет неба и снега
-    this.hemiLight = new THREE.HemisphereLight(0x7ca6e8, 0x0b1326, 0.52);
-    this.scene.add(this.hemiLight);
-
-    // Основной лунный свет с мягкими тенями
-    this.moonLight = new THREE.DirectionalLight(0xbcd6ff, 0.82);
-    this.moonLight.position.set(5.5, 9.5, 6.5);
-    this.moonLight.castShadow = true;
-    this.moonLight.shadow.mapSize.set(1024, 1024);
-    this.moonLight.shadow.camera.near = 2;
-    this.moonLight.shadow.camera.far = 24;
-    this.moonLight.shadow.camera.left = -4.2;
-    this.moonLight.shadow.camera.right = 4.2;
-    this.moonLight.shadow.camera.top = 5.5;
-    this.moonLight.shadow.camera.bottom = -2.2;
-    this.moonLight.shadow.bias = -0.001;
-    this.scene.add(this.moonLight);
-
-    // Холодный контурный свет сзади-слева для 3D-объёма хвои
-    this.rimLight = new THREE.DirectionalLight(0x60a5fa, 0.65);
-    this.rimLight.position.set(-6, 5, -5);
-    this.scene.add(this.rimLight);
+    const sky = new THREE.HemisphereLight(this.warm ? 0xffdbac : 0xe4f3ff, 0x0b1326, 1.65);
+    const key = new THREE.DirectionalLight(this.warm ? 0xffcd90 : 0xffedcc, 2.65);
+    key.position.set(5.5, 9.5, 6.5);
+    const rim = new THREE.DirectionalLight(this.warm ? 0xffa552 : 0x8adfff, 3);
+    rim.position.set(-6, 5, -5);
+    this.scene.add(sky, key, rim);
 
     // Живые внутренние огни ёлки (разгораются при «Зажечь ёлку» и дышат под колокольчики)
     this.treeLightLow = new THREE.PointLight(0xffc66d, 0, 7.5, 1.7);
@@ -389,10 +220,6 @@ export class AsciiTreeScene {
     this.treeLightMid.position.set(-0.7, 2.55, 0.6);
     this.treeGroup.add(this.treeLightMid);
 
-    this.treeLightAccent = new THREE.PointLight(0x60a5fa, 0, 6.5, 1.8);
-    this.treeLightAccent.position.set(0.4, 2.9, -0.7);
-    this.treeGroup.add(this.treeLightAccent);
-
     this.starLight = new THREE.PointLight(0xffe484, 0, 6.0, 1.6);
     this.starLight.position.set(0, 4.55, 0);
     this.treeGroup.add(this.starLight);
@@ -400,439 +227,86 @@ export class AsciiTreeScene {
     // Вспышка света от 3D-фейерверка
     this.fwLight = new THREE.PointLight(0xfef08a, 0, 16, 1.4);
     this.scene.add(this.fwLight);
-
-    // 3D-купол звёздного неба (900 звёзд)
-    const starCount = 900;
-    const starPos = new Float32Array(starCount * 3);
-    const starCol = new Float32Array(starCount * 3);
-    const c = new THREE.Color();
-    for (let i = 0; i < starCount; i++) {
-      const r = 30 + Math.random() * 28;
-      const theta = Math.random() * TAU;
-      const phi = Math.acos(Math.random() * 0.88 + 0.05);
-      starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      starPos[i * 3 + 1] = r * Math.cos(phi) - 1.5;
-      starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-
-      const tint = Math.random();
-      if (tint < 0.2) c.setHex(0xfef08a);
-      else if (tint < 0.5) c.setHex(0xbae6fd);
-      else c.setHex(0xffffff);
-      const bright = 0.45 + Math.random() * 0.55;
-      starCol[i * 3] = c.r * bright;
-      starCol[i * 3 + 1] = c.g * bright;
-      starCol[i * 3 + 2] = c.b * bright;
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
-    const starMat = new THREE.PointsMaterial({
-      size: 0.42,
-      map: this.glowTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.starfield = new THREE.Points(starGeo, starMat);
-    this.scene.add(this.starfield);
   }
 
-  _buildSnowGround() {
-    // Скульптурная заснеженная поляна, плавно уходящая в ночной туман
-    const groundGeo = new THREE.CircleGeometry(24, 64, 0, TAU);
-    groundGeo.rotateX(-Math.PI / 2);
-    const pos = groundGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      const r = Math.hypot(x, z);
-      const mound = 0.24 * Math.exp(-r * r * 0.16);
-      const wave = 0.07 * Math.sin(x * 0.55) * Math.cos(z * 0.55) * Math.min(1, r * 0.25);
-      pos.setY(i, mound + wave - 0.18);
-    }
-    groundGeo.computeVertexNormals();
-
-    const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x8eaad0,
-      roughness: 0.86,
-      metalness: 0.04,
+  _shadow(x, z, width, opacity) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.glowTex, color: 0x01040b, transparent: true, opacity, depthWrite: false,
     });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    // Тёплый прожектор на заснеженную поляну и подарки вокруг ёлки
-    this.gladeSpot = new THREE.SpotLight(0xdbeafe, 2.2, 14, Math.PI * 0.34, 0.85, 1.5);
-    this.gladeSpot.position.set(0, 7.5, 2.5);
-    this.gladeSpot.target.position.set(0, 0.2, 0.4);
-    this.scene.add(this.gladeSpot, this.gladeSpot.target);
-
-    // Морозные искринки на снегу под ёлкой
-    const glintN = 140;
-    const gPos = new Float32Array(glintN * 3);
-    for (let i = 0; i < glintN; i++) {
-      const a = Math.random() * TAU;
-      const r = 0.4 + Math.sqrt(Math.random()) * 5.2;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      const y = 0.24 * Math.exp(-r * r * 0.16) - 0.14;
-      gPos[i * 3] = x; gPos[i * 3 + 1] = y; gPos[i * 3 + 2] = z;
-    }
-    const gGeo = new THREE.BufferGeometry();
-    gGeo.setAttribute('position', new THREE.BufferAttribute(gPos, 3));
-    const gMat = new THREE.PointsMaterial({
-      size: 0.12,
-      color: 0xe0f2fe,
-      map: this.glowTex,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.snowGlints = new THREE.Points(gGeo, gMat);
-    this.treeGroup.add(this.snowGlints);
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width, width), mat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(x, 0, z);
+    this.treeGroup.add(shadow);
   }
 
   _buildTree() {
-    let seed = 20261227;
-    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    let seed = 2027;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    this.needlesMesh = buildFir(random, !this.warm);
+    this.lights = garland(random, this.warm);
+    this.treeGroup.add(this.needlesMesh, this.lights);
+    this._ornaments(random);
 
-    // 1. Деревянный ствол
-    const trunkGeo = new THREE.CylinderGeometry(0.06, 0.22, 3.85, 14);
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x4a2e1b,
-      roughness: 0.92,
-      metalness: 0.02,
-    });
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = 1.98;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    this.treeGroup.add(trunk);
-
-    // 2. Пышная 3D-крона из ~1,750 объёмных инстансированных еловых лапок + снежная присыпка!
-    const boughGeo = createPineBoughGeometry();
-    const boughMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.78,
-      metalness: 0.04,
-      flatShading: true,
-    });
-
-    const boughTransforms = [];
-    const snowTransforms = [];
-    const dummy = new THREE.Object3D();
-    const col = new THREE.Color();
-
-    const treeBottomY = 0.56;
-    const treeHeight = 3.72;
-    const radiusAt = (h) => 1.56 * Math.pow(Math.max(0.02, 1 - h * 0.94), 1.05) + 0.06;
-
-    // 15 густых, органично переплетённых ярусов с разным вылетом (скульптурные юбки!)
-    const rings = 16;
-    for (let rIdx = 0; rIdx < rings; rIdx++) {
-      const h = rIdx / (rings - 1);
-      const yBase = treeBottomY + h * treeHeight;
-      // Лёгкая волна ярусов, чтобы ель читалась пышной и многослойной
-      const tierWave = 0.86 + 0.20 * Math.pow(1 - ((h * 6.5) % 1), 0.75);
-      const maxR = radiusAt(h) * tierWave;
-      const countInRing = Math.max(8, Math.round(52 * (1 - h * 0.72) + 6));
-      const twist = rIdx * 2.39996;
-
-      // Два радиальных слоя: внутренний объём (тёмно-хвойный) и внешние пышные лапы (свежий изумруд)
-      for (let layer = 0; layer < 2; layer++) {
-        const count = layer === 0 ? Math.round(countInRing * 0.55) : countInRing;
-        for (let b = 0; b < count; b++) {
-          const a = twist + (b / count) * TAU + (rand() - 0.5) * 0.28;
-          const rFrac = layer === 0 ? (0.12 + rand() * 0.34) : (0.32 + rand() * 0.42);
-          const rad = maxR * rFrac;
-          const bLen = maxR * (layer === 0 ? 0.55 : (0.58 + 0.22 * rand()));
-          const scaleXZ = Math.max(0.24, bLen * 0.92);
-          const scaleY = Math.max(0.24, bLen * (0.78 + 0.25 * rand()));
-
-          const x = Math.cos(a) * rad * 0.55;
-          const z = Math.sin(a) * rad * 0.55;
-          const y = yBase + (rand() - 0.5) * 0.14;
-
-          dummy.position.set(x, y, z);
-          dummy.rotation.set(0, 0, 0);
-          dummy.rotation.order = 'YXZ';
-          // Направление наружу от ствола + естественный прогиб лапы вниз
-          dummy.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
-          dummy.rotation.x = 0.26 + 0.24 * (1 - h) + (rand() - 0.5) * 0.16;
-          dummy.rotation.z = (rand() - 0.5) * 0.24;
-          dummy.scale.set(scaleXZ, scaleY, scaleXZ * 1.15);
-          dummy.updateMatrix();
-
-          // Глубокая бархатная хвоя: тёмно-изумрудная внутри -> насыщенный лесной зелёный снаружи
-          const shade = layer === 0 ? (0.34 + 0.20 * rand()) : (0.58 + 0.32 * rand());
-          const fresh = (1 - layer * 0.1) * (0.16 + 0.45 * h + 0.30 * rand());
-          col.setRGB(
-            (0.015 + fresh * 0.055) * shade,
-            (0.145 + fresh * 0.20) * shade,
-            (0.055 + fresh * 0.075) * shade
-          );
-
-          boughTransforms.push({ matrix: dummy.matrix.clone(), color: col.clone() });
-
-          // Деликатная снежная изморозь поверх ~22% наружных веток
-          if (layer === 1 && rand() < 0.22) {
-            const tipDist = rad * 0.55 + bLen * 0.70;
-            dummy.position.set(
-              Math.cos(a) * tipDist,
-              y - bLen * Math.sin(dummy.rotation.x) * 0.54 + 0.045,
-              Math.sin(a) * tipDist
-            );
-            dummy.rotation.set(0.16 + (rand() - 0.5) * 0.18, a, (rand() - 0.5) * 0.18);
-            const ss = 0.055 + 0.065 * (1 - h * 0.55) * rand();
-            dummy.scale.set(ss * 1.35, ss * 0.28, ss * 1.15);
-            dummy.updateMatrix();
-            snowTransforms.push(dummy.matrix.clone());
-          }
-        }
-      }
-    }
-
-    // Острая пушистая макушка под звездой
-    for (let i = 0; i < 24; i++) {
-      const u = i / 24;
-      const a = i * 2.39996;
-      dummy.position.set(0, 4.02 + u * 0.32, 0);
-      dummy.rotation.order = 'YXZ';
-      dummy.rotation.set(-0.35 - u * 0.55, a, 0);
-      const sc = 0.26 * (1 - u * 0.65);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      col.setRGB(0.07, 0.38, 0.14);
-      boughTransforms.push({ matrix: dummy.matrix.clone(), color: col.clone() });
-    }
-
-    this.needlesMesh = new THREE.InstancedMesh(boughGeo, boughMat, boughTransforms.length);
-    this.needlesMesh.castShadow = true;
-    this.needlesMesh.receiveShadow = true;
-    for (let i = 0; i < boughTransforms.length; i++) {
-      this.needlesMesh.setMatrixAt(i, boughTransforms[i].matrix);
-      this.needlesMesh.setColorAt(i, boughTransforms[i].color);
-    }
-    this.needlesMesh.instanceMatrix.needsUpdate = true;
-    if (this.needlesMesh.instanceColor) this.needlesMesh.instanceColor.needsUpdate = true;
-    this.treeGroup.add(this.needlesMesh);
-
-    // Снежные шапки на ветках
-    const snowCapGeo = new THREE.DodecahedronGeometry(1, 1);
-    const snowCapMat = new THREE.MeshStandardMaterial({
-      color: 0xeaf4ff,
-      roughness: 0.62,
-      metalness: 0.04,
-      flatShading: true,
-    });
-    this.snowCapsMesh = new THREE.InstancedMesh(snowCapGeo, snowCapMat, snowTransforms.length);
-    this.snowCapsMesh.receiveShadow = true;
-    for (let i = 0; i < snowTransforms.length; i++) {
-      this.snowCapsMesh.setMatrixAt(i, snowTransforms[i]);
-    }
-    this.snowCapsMesh.instanceMatrix.needsUpdate = true;
-    this.treeGroup.add(this.snowCapsMesh);
-
-    // 3. Золотая спиральная гирлянда из бусин (280 блестящих золотых бусин с провисанием)
-    const beadN = 280;
-    const beadGeo = new THREE.SphereGeometry(0.036, 10, 8);
-    const beadMat = new THREE.MeshStandardMaterial({
-      color: 0xf7c948,
-      metalness: 0.92,
-      roughness: 0.18,
-      emissive: 0x5c3a00,
-      emissiveIntensity: 0.25,
-    });
-    this.garlandMesh = new THREE.InstancedMesh(beadGeo, beadMat, beadN);
-    this.garlandData = [];
-    for (let i = 0; i < beadN; i++) {
-      const k = 0.03 + 0.89 * (i / (beadN - 1));
-      const a = TAU * 5.2 * k + 0.4;
-      const swag = 0.11 * Math.abs(Math.sin(a * 2.5)) * (1 - 0.55 * k);
-      const r = radiusAt(k) * 0.98 + 0.05;
-      const y = treeBottomY + k * treeHeight - swag;
-      dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      dummy.rotation.set(0, 0, 0);
-      const sc = 0.85 + 0.35 * (1 - k);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      this.garlandMesh.setMatrixAt(i, dummy.matrix);
-      this.garlandData.push({ y, baseMatrix: dummy.matrix.clone() });
-    }
-    this.garlandMesh.instanceMatrix.needsUpdate = true;
-    this.treeGroup.add(this.garlandMesh);
-
-    // 4. Зеркальные стеклянные 3D-шары (62 шт.) с золотыми колпачками
-    this.baubleGeo = new THREE.SphereGeometry(0.115, 20, 16);
-    this.capGeo = new THREE.CylinderGeometry(0.030, 0.036, 0.042, 10);
-    this.capMat = new THREE.MeshStandardMaterial({ color: 0xf7c948, metalness: 0.92, roughness: 0.18 });
-
-    this.baubleMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0.76,
-      roughness: 0.13,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.07,
-    });
-
-    const baubleCount = 62;
-    this.baublesMesh = new THREE.InstancedMesh(this.baubleGeo, this.baubleMat, baubleCount);
-    this.baublesMesh.castShadow = true;
-    const capsMesh = new THREE.InstancedMesh(this.capGeo, this.capMat, baubleCount);
-    this.baubleMeta = [];
-
-    for (let i = 0; i < baubleCount; i++) {
-      const k = 0.04 + 0.86 * Math.pow(i / (baubleCount - 1), 0.92);
-      const a = i * 2.39996 + (rand() - 0.5) * 0.35;
-      const r = radiusAt(k) * (0.86 + 0.14 * rand()) + 0.04;
-      const y = treeBottomY + k * treeHeight + (rand() - 0.5) * 0.14;
-      const sc = (0.78 + 0.42 * rand()) * (1.05 - k * 0.25);
-
-      dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      dummy.rotation.set(0, a, 0);
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      this.baublesMesh.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.y += 0.112 * sc;
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      capsMesh.setMatrixAt(i, dummy.matrix);
-
-      this.baubleMeta.push({ colorIdx: i % 6, y });
-    }
-    this.baublesMesh.instanceMatrix.needsUpdate = true;
-    capsMesh.instanceMatrix.needsUpdate = true;
-    this.treeGroup.add(this.baublesMesh);
-    this.treeGroup.add(capsMesh);
-
-    // 5. Светящаяся 3D-гирлянда из 130 лампочек с мягкими аддитивными ореолами
-    this.fairyLights = [];
-    const bulbGeo = new THREE.SphereGeometry(0.034, 8, 8);
-    const fairyCount = 132;
-    for (let i = 0; i < fairyCount; i++) {
-      const k = 0.02 + 0.92 * (i / (fairyCount - 1));
-      const a = TAU * 6.8 * k + 1.8;
-      const swag = 0.09 * Math.abs(Math.sin(a * 2.5)) * (1 - 0.5 * k);
-      const r = radiusAt(k) * (0.94 + 0.08 * Math.sin(i * 1.7)) + 0.08;
-      const y = treeBottomY + k * treeHeight - swag;
-
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffe07d });
-      const mesh = new THREE.Mesh(bulbGeo, mat);
-      mesh.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      this.treeGroup.add(mesh);
-
-      const sprMat = new THREE.SpriteMaterial({
-        map: this.glowTex,
-        color: 0xffe07d,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const sprite = new THREE.Sprite(sprMat);
-      sprite.position.copy(mesh.position);
-      sprite.scale.set(0.36, 0.36, 1);
-      this.treeGroup.add(sprite);
-
-      this.fairyLights.push({
-        mesh,
-        mat,
-        sprite,
-        sprMat,
-        y,
-        colorIdx: i % 5,
-        phase: rand() * TAU,
-        freq: 1.8 + rand() * 3.0,
-      });
-    }
-
-    // 6. Объёмная перекрещенная 3D-звезда на макушке (объёмная с любого угла!)
     this.starGroup = new THREE.Group();
-    this.starGroup.position.set(0, 4.50, 0);
-    const starGeo = createFacetedStarGeometry(0.34, 0.145, 0.095);
-    this.starMat = new THREE.MeshStandardMaterial({
-      color: 0xffdf6b,
-      metalness: 0.88,
-      roughness: 0.14,
-      emissive: 0xffb703,
-      emissiveIntensity: 0.45,
-    });
-    this.starMesh = new THREE.Group();
-    const starPlaneA = new THREE.Mesh(starGeo, this.starMat);
-    const starPlaneB = new THREE.Mesh(starGeo, this.starMat);
-    starPlaneB.rotation.y = Math.PI / 2;
-    this.starMesh.add(starPlaneA, starPlaneB);
-    this.starGroup.add(this.starMesh);
-
-    this.starGlowMat = new THREE.SpriteMaterial({
-      map: this.starFlareTex,
-      color: 0xfff3b0,
-      transparent: true,
-      opacity: 0.32,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.starGlow = new THREE.Sprite(this.starGlowMat);
-    this.starGlow.scale.set(1.25, 1.25, 1);
-    this.starGroup.add(this.starGlow);
+    this.starGroup.position.y = 4.46;
+    this.star = topper();
+    this.starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: this.starFlareTex, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, toneMapped: false,
+    }));
+    this.starGlow.position.z = 0.12;
+    this.starGlow.scale.setScalar(1.6);
+    this.starGlow.raycast = () => {};
+    this.starGroup.add(this.star, this.starGlow);
     this.treeGroup.add(this.starGroup);
   }
 
-  _buildGifts() {
-    // 7 объёмных 3D-подарков с лентами и бантами вокруг подножия ёлки (хорошо видны и кликабельны!)
-    this.giftBoxes = [];
-    const specs = [
-      { pos: [1.18, 0.02, 1.28],  size: [0.54, 0.44, 0.54], rot: 0.35,  box: 0xc81e32, ribbon: 0xf7c948 },
-      { pos: [-1.25, 0.02, 1.15], size: [0.60, 0.36, 0.46], rot: -0.42, box: 0x1e3a8a, ribbon: 0xe2e8f0 },
-      { pos: [0.36, 0.03, 1.62],  size: [0.40, 0.34, 0.40], rot: 0.18,  box: 0x15803d, ribbon: 0xfde047 },
-      { pos: [-0.46, 0.03, 1.54], size: [0.42, 0.50, 0.40], rot: 0.65,  box: 0xf8fafc, ribbon: 0xdc2626 },
-      { pos: [1.56, 0.01, -0.35], size: [0.52, 0.40, 0.48], rot: -0.28, box: 0x6d28d9, ribbon: 0xf7c948 },
-      { pos: [-1.48, 0.01, -0.48],size: [0.48, 0.44, 0.48], rot: 0.50,  box: 0xb45309, ribbon: 0xfef08a },
-      { pos: [0.15, 0.01, -1.52], size: [0.56, 0.38, 0.46], rot: -0.15, box: 0xbe123c, ribbon: 0xfef08a },
-    ];
-
-    const bowLoopGeo = new THREE.TorusGeometry(0.065, 0.020, 8, 16);
-
-    for (const sp of specs) {
-      const grp = new THREE.Group();
-      const [w, h, d] = sp.size;
-      const baseY = sp.pos[1] + h * 0.5;
-      grp.position.set(sp.pos[0], baseY, sp.pos[2]);
-      grp.rotation.y = sp.rot;
-
-      const boxMat = new THREE.MeshStandardMaterial({ color: sp.box, roughness: 0.42, metalness: 0.12 });
-      const ribMat = new THREE.MeshStandardMaterial({ color: sp.ribbon, roughness: 0.24, metalness: 0.72 });
-
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      grp.add(body);
-
-      // Крышка чуть шире для реализма коробки
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(w * 1.05, h * 0.18, d * 1.05), boxMat);
-      lid.position.y = h * 0.44;
-      lid.castShadow = true;
-      grp.add(lid);
-
-      // Две перекрещенные металлические ленты
-      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.07, h * 1.04, Math.min(w, d) * 0.16), ribMat);
-      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w, d) * 0.16, h * 1.04, d * 1.07), ribMat);
-      grp.add(rib1, rib2);
-
-      // Бантик сверху
-      for (let k = 0; k < 2; k++) {
-        const loop = new THREE.Mesh(bowLoopGeo, ribMat);
-        loop.position.set(k === 0 ? -0.055 : 0.055, h * 0.56, 0);
-        loop.rotation.set(0.35, k === 0 ? 0.4 : -0.4, k === 0 ? 0.55 : -0.55);
-        grp.add(loop);
-      }
-
-      grp.userData = { isGift: true, baseY, hop: 0 };
-      this.treeGroup.add(grp);
-      this.giftBoxes.push(grp);
+  _ornaments(random) {
+    this.festiveColors = this.warm ? [0xe00929, 0xe8a346, 0x99001f, 0xffde90, 0xb5061a]
+      : [0xd9f4ff, 0x0b779f, 0xecaf54, 0xe5edff, 0x134672];
+    this.baubleGeo = new THREE.SphereGeometry(0.115, 24, 16);
+    this.capGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.042, 10);
+    this.capMat = new THREE.MeshStandardMaterial({ color: 0xefba60, metalness: 0.8, roughness: 0.25 });
+    const lacquer = new THREE.MeshPhysicalMaterial({
+      metalness: 0.68, roughness: 0.21, clearcoat: 1, clearcoatRoughness: 0.08,
+    });
+    const balls = new THREE.InstancedMesh(this.baubleGeo, lacquer, 142);
+    const caps = new THREE.InstancedMesh(this.capGeo, this.capMat, balls.count);
+    const obj = new THREE.Object3D();
+    for (let i = 0; i < balls.count; i++) {
+      const h = 0.036 + 0.886 * (1 - Math.sqrt((i + 1) / balls.count));
+      const a = i * 2.39996 + random() * 0.14;
+      const r = radius(h) * (0.95 + random() * 0.105);
+      const size = (0.38 + random() * 0.56) * (1 - 0.28 * h);
+      obj.position.set(Math.cos(a) * r, height(h) + 0.06, Math.sin(a) * r);
+      obj.scale.setScalar(size);
+      if (i % 7 === 0) obj.scale.set(size * 0.64, size * 1.48, size * 0.64);
+      obj.updateMatrix();
+      balls.setMatrixAt(i, obj.matrix);
+      obj.position.y += obj.scale.y * 0.116;
+      obj.scale.setScalar(size);
+      obj.updateMatrix();
+      caps.setMatrixAt(i, obj.matrix);
     }
+    this.baubles = balls;
+    this.treeGroup.add(balls, caps);
+  }
+
+  _buildGifts() {
+    this.giftBoxes = gifts(this.warm);
+    for (const gift of this.giftBoxes) {
+      this.treeGroup.add(gift);
+      this._shadow(gift.position.x, gift.position.z, 1.24, 1);
+    }
+  }
+
+  addOrnament() {
+    const h = 0.22 + 0.52 * Math.random();
+    const point = new THREE.Vector3(0, height(h), radius(h) + 0.11);
+    this._addUserBauble(this.treeGroup.worldToLocal(point));
   }
 
   _buildSnowfall() {
@@ -850,9 +324,9 @@ export class AsciiTreeScene {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.snowMat = new THREE.PointsMaterial({
-      size: 0.15,
+      size: this.warm ? 0.044 : 0.077,
       map: this.snowTex,
-      color: 0xe6f2ff,
+      color: this.warm ? 0xffcf79 : 0xe6f2ff,
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
@@ -867,8 +341,8 @@ export class AsciiTreeScene {
     c.addEventListener('pointerdown', (e) => {
       this.state.dragging = true;
       this.state.dragMoved = false;
-      this.state.lastX = e.clientX;
-      this.state.lastY = e.clientY;
+      this.state.lastX = this.startX = e.clientX;
+      this.state.lastY = this.startY = e.clientY;
       this.state.velY = 0;
       c.setPointerCapture(e.pointerId);
     });
@@ -881,17 +355,17 @@ export class AsciiTreeScene {
       if (!this.state.dragging) return;
       const dx = e.clientX - this.state.lastX;
       const dy = e.clientY - this.state.lastY;
-      if (Math.abs(dx) + Math.abs(dy) > 4) this.state.dragMoved = true;
+      if (Math.hypot(e.clientX - this.startX, e.clientY - this.startY) > 4) this.state.dragMoved = true;
       this.state.lastX = e.clientX;
       this.state.lastY = e.clientY;
 
       this.state.rotY += dx * 0.0095;
-      this.state.targetPolar = Math.max(0.75, Math.min(1.52, this.state.targetPolar - dy * 0.006));
-      this.state.velY = dx * 0.0075;
+      this.state.targetPolar = Math.max(1.18, Math.min(1.52, this.state.targetPolar - dy * 0.006));
+      this.state.velY = this.motion.matches ? 0 : dx * 0.0075;
     });
 
     const onUp = (e) => {
-      if (this.state.dragging && !this.state.dragMoved && this.state.ignited) {
+      if (this.state.dragging && !this.state.dragMoved) {
         this._handleSceneTap(e.clientX, e.clientY);
       }
       this.state.dragging = false;
@@ -964,8 +438,7 @@ export class AsciiTreeScene {
   }
 
   _addUserBauble(localPos) {
-    const preset = SCENE_PRESETS[this.state.preset] || SCENE_PRESETS.festive;
-    const hex = preset.baubleColors[this.state.userOrnaments % preset.baubleColors.length];
+    const hex = this.colors[this.state.userOrnaments % this.colors.length];
     this.state.userOrnaments += 1;
 
     const grp = new THREE.Group();
@@ -1070,37 +543,20 @@ export class AsciiTreeScene {
 
   // Публичный API (полностью совместим с card-app.js!)
   applyPreset(key) {
-    const p = SCENE_PRESETS[key] || SCENE_PRESETS.festive;
-    this.state.preset = p.name;
-    this.state.speed = p.speed;
-
-    this.scene.background.setHex(p.skyTop);
-    this.scene.fog.color.setHex(p.fogColor);
-    this.treeLightLow.color.setHex(p.warmLightHex);
-    this.treeLightMid.color.setHex(p.warmLightHex);
-    this.treeLightAccent.color.setHex(p.accentLightHex);
-    this.garlandMesh.visible = p.garland;
-
-    const c = new THREE.Color();
-    for (let i = 0; i < this.baubleMeta.length; i++) {
-      c.setHex(p.baubleColors[this.baubleMeta[i].colorIdx % p.baubleColors.length]);
-      this.baublesMesh.setColorAt(i, c);
+    const palette = Object.hasOwn(PALETTES, key) ? PALETTES[key] : null;
+    this.state.preset = palette ? key : 'festive';
+    this.colors = palette?.colors ?? this.festiveColors;
+    const color = new THREE.Color();
+    for (let i = 0; i < this.baubles.count; i++) {
+      this.baubles.setColorAt(i, color.setHex(this.colors[i % this.colors.length]));
     }
-    if (this.baublesMesh.instanceColor) this.baublesMesh.instanceColor.needsUpdate = true;
-
-    for (const fl of this.fairyLights) {
-      const hex = p.lightColors[fl.colorIdx % p.lightColors.length];
-      fl.mat.color.setHex(hex);
-      fl.sprMat.color.setHex(hex);
-    }
-  }
-
-  setVerticalBias(bias) {
-    this.targetVerticalBias = bias;
+    this.baubles.instanceColor.needsUpdate = true;
+    this.lights.material.uniforms.tint.value.setHex(palette?.tint ?? (this.warm ? 0xffb65d : 0xffd287));
   }
 
   ignite() {
     this.state.ignited = true;
+    if (this.motion.matches) { this.state.ignition = 1; return; }
     const starWp = new THREE.Vector3();
     this.starGroup.getWorldPosition(starWp);
     this._spawn3DBurst(starWp, 56, [0xfef08a, 0xfbbf24, 0xffffff, 0x86efac]);
@@ -1122,11 +578,13 @@ export class AsciiTreeScene {
   }
 
   launchFireworkSalvo() {
+    const narrow = this.camera.aspect < 0.65;
+    const x = narrow ? 1.65 : 3.3;
     const spots = [
-      new THREE.Vector3(-3.3, 4.3, -3.5),
-      new THREE.Vector3(3.4, 4.5, -3.8),
-      new THREE.Vector3(-2.4, 3.1, -3.0),
-      new THREE.Vector3(2.6, 3.3, -3.2),
+      new THREE.Vector3(-x, 4.3, -3.5),
+      new THREE.Vector3(x, 4.5, -3.8),
+      new THREE.Vector3(-x * 0.8, 3.1, -3.0),
+      new THREE.Vector3(x * 0.8, 3.3, -3.2),
     ];
     spots.forEach((pt, idx) => {
       setTimeout(() => {
@@ -1138,7 +596,8 @@ export class AsciiTreeScene {
 
   triggerSnowGlobe() {
     this.state.blizzard = 1.0;
-    this.state.velY = (this.state.velY >= 0 ? 1 : -1) * 0.14;
+    this.snowPoints.visible = true;
+    if (!this.motion.matches) this.state.velY = Math.sign(this.state.velY || 1) * 0.14;
     this.pulseBeat(0.85);
     // Взбрасываем часть снежинок вверх для реального эффекта перевёрнутого снежного шара!
     const pos = this.snowPoints.geometry.attributes.position;
@@ -1172,14 +631,51 @@ export class AsciiTreeScene {
     this.pulseBeat(0.95);
   }
 
+  setReading(visible) {
+    if (this.reading === visible) return;
+    this.reading = visible;
+    this.resize();
+  }
+
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
     this.state.cssWidth = Math.floor(rect.width);
     this.state.cssHeight = Math.floor(rect.height);
-    this.camera.aspect = rect.width / rect.height;
-    this.camera.updateProjectionMatrix();
     this.renderer.setSize(rect.width, rect.height, false);
+    const { cssWidth: w, cssHeight: h } = this.state;
+    const portrait = w / h < 1.05;
+    const reading = portrait && this.reading;
+    const offset = reading ? 0.15 : portrait ? 0.024 : 0.025;
+    const mobileZoom = reading ? Math.min(0.62, 0.76 - 100 / h) : Math.min(0.74, 0.88 - 115 / h);
+    // Сдвигаем оптическую ось. Координаты касаний и проекция остаются согласованы.
+    this.camera.setViewOffset(w, h, portrait ? 0 : -w * 0.188, offset * h, w, h);
+    this.camera.zoom = portrait ? Math.max(0.2, Math.min(mobileZoom, 1.66 * w / h)) : Math.min(0.98, w / h * 0.85);
+    this.camera.updateProjectionMatrix();
+    this.lights.material.uniforms.scale.value = this.renderer.domElement.height * 1.37 * this.camera.zoom;
+  }
+
+  _updateCamera(dt) {
+    const st = this.state;
+    st.camDist = THREE.MathUtils.damp(st.camDist, st.targetDist, 8, dt);
+    st.camPolar = THREE.MathUtils.damp(st.camPolar, st.targetPolar, 8, dt);
+    this.camera.position.set(0, 2.4 + Math.cos(st.camPolar) * st.camDist, Math.sin(st.camPolar) * st.camDist);
+    this.camera.lookAt(0, 2.4, 0);
+    this.starGroup.rotation.y = -st.rotY;
+  }
+
+  _updateLights(t) {
+    const { ignition, beatPulse } = this.state;
+    this.lights.material.uniforms.wave.value = this.state.ignited ? ignition * 5 : 5;
+    this.lights.material.uniforms.intensity.value = this.state.ignited ? 1.25 : 0.72;
+    this.lights.material.uniforms.time.value = this.motion.matches ? 0 : t;
+    this.star.material.emissiveIntensity = 0.28 + ignition * 0.55;
+    this.starGlow.material.opacity = 0.7 + ignition * 0.27;
+    this.treeLightLow.intensity = 1 + ignition * 2 + beatPulse;
+    this.treeLightMid.intensity = 1 + ignition * 2;
+    this.starLight.intensity = 0.48;
+    this.snowPoints.visible = !this.motion.matches || this.state.blizzard > 0;
+    this.snowMat.opacity = this.state.blizzard > 0 ? 0.9 : this.warm ? 0.35 : 0.73;
   }
 
   _loop(now) {
@@ -1191,16 +687,9 @@ export class AsciiTreeScene {
 
     st.beatPulse = Math.max(0, st.beatPulse - dt * 2.1);
     st.blizzard = Math.max(0, st.blizzard - dt * 0.25);
-    this.verticalBias += (this.targetVerticalBias - this.verticalBias) * Math.min(1, dt * 6);
     if (st.ignited && st.ignition < 1.0) {
       st.ignition = Math.min(1.0, st.ignition + dt * 0.58);
     }
-
-    // Плавная камера (адаптирует дистанцию под портрет/ландшафт + сдвиг вверх, чтобы 3D-подарки были видны над карточкой!)
-    const isPortrait = st.cssHeight > st.cssWidth * 1.05;
-    const aspectScale = isPortrait ? 1.28 : 1.18;
-    st.camDist += (st.targetDist * aspectScale - st.camDist) * Math.min(1, dt * 7);
-    st.camPolar += (st.targetPolar - st.camPolar) * Math.min(1, dt * 7);
 
     if (!st.dragging) {
       if (st.playing) {
@@ -1213,43 +702,9 @@ export class AsciiTreeScene {
     }
 
     this.treeGroup.rotation.y = st.rotY;
-    this.starfield.rotation.y = t * 0.008;
 
-    // Чем ниже verticalBias (карточка открыта), тем ниже точка взгляда -> ёлка и подарки поднимаются выше над карточкой!
-    const lookBase = isPortrait ? 2.15 : 1.88;
-    const lookY = lookBase + (this.verticalBias - 0.44) * 5.8;
-    this.camera.position.set(
-      0,
-      lookY + Math.cos(st.camPolar) * st.camDist,
-      Math.sin(st.camPolar) * st.camDist
-    );
-    this.camera.lookAt(0, lookY, 0);
-
-    // Волна зажигания огней снизу вверх + музыкальная пульсация!
-    const waveY = 0.2 + st.ignition * 4.7;
-    const beat = st.beatPulse;
-    const ig = st.ignition;
-
-    this.treeLightLow.intensity = ig * (3.0 + beat * 2.0);
-    this.treeLightMid.intensity = ig * (2.5 + beat * 1.6);
-    this.treeLightAccent.intensity = ig * (1.7 + beat * 1.3);
-    this.starLight.intensity = Math.max(0.25, ig * (3.2 + beat * 2.5));
-    this.starMat.emissiveIntensity = 0.28 + ig * (1.15 + beat * 0.95);
-    this.starGlowMat.opacity = 0.18 + ig * (0.58 + beat * 0.25);
-    const starSc = 1.15 + ig * 0.35 + beat * 0.30;
-    this.starGlow.scale.set(starSc, starSc, 1);
-    this.starMesh.rotation.y = t * 0.55;
-
-    for (let i = 0; i < this.fairyLights.length; i++) {
-      const fl = this.fairyLights[i];
-      const lit = st.ignited ? Math.max(0, Math.min(1, (waveY - fl.y) * 1.6)) : 0;
-      const tw = 0.52 + 0.48 * Math.sin(t * fl.freq + fl.phase);
-      const glow = lit * (0.48 + 0.52 * tw + beat * 0.35);
-      fl.mesh.visible = lit > 0.04;
-      fl.sprMat.opacity = Math.min(1, glow * 0.88);
-      const s = 0.26 + 0.24 * glow;
-      fl.sprite.scale.set(s, s, 1);
-    }
+    this._updateCamera(dt);
+    this._updateLights(t);
 
     // Упругая анимация появления шариков, повешенных пользователем
     for (let i = 0; i < this.userBaubles.length; i++) {
@@ -1260,7 +715,7 @@ export class AsciiTreeScene {
         const bounce = p < 0.65 ? (p / 0.65) * 1.18 : 1.18 - ((p - 0.65) / 0.35) * 0.18;
         ub.grp.scale.setScalar(bounce);
       }
-      ub.halo.material.opacity = 0.45 + 0.35 * Math.sin(t * 3.2 + i) + beat * 0.25;
+      ub.halo.material.opacity = 0.45 + 0.35 * Math.sin(t * 3.2 + i) + st.beatPulse * 0.25;
     }
 
     // Прыжок подарков при клике

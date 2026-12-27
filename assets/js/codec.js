@@ -12,11 +12,13 @@ import {
   getTemplateList,
   LANGS,
   PRESET_OPTIONS,
+  SETTINGS,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js';
+} from './holidays.js?v=2';
 
 const VALID_LANGS = new Set(LANGS.map((l) => l.id));
+const VALID_SETTINGS = new Set(SETTINGS.map((s) => s.id));
 const VALID_PRESETS = new Set(PRESET_OPTIONS.map((p) => p.id));
 const VALID_TRACKS = new Set(TRACK_OPTIONS.map((t) => t.id));
 const VALID_SOUNDS = new Set(SOUND_OPTIONS.map((s) => s.id));
@@ -50,6 +52,7 @@ export function getDefaultCardConfig(holidayId = DEFAULT_HOLIDAY_ID) {
     customText: '',
     signature: getDefaultSignature(hol.id, roleMeta.id, d.lang),
     showSite: roleMeta.defaultShowSite,
+    setting: d.setting,
     preset: d.preset,
     track: d.track,
     sound: d.sound,
@@ -86,6 +89,7 @@ export function encodeCardConfig(cfg) {
   const showSite = Boolean(cfg.showSite);
   if (showSite !== roleMeta.defaultShowSite) payload.w = showSite ? 1 : 0;
 
+  if (VALID_SETTINGS.has(cfg.setting) && cfg.setting !== d.setting) payload.bg = cfg.setting;
   if (cfg.preset && cfg.preset !== d.preset) payload.p = cfg.preset;
   if (cfg.track && cfg.track !== d.track) payload.tr = cfg.track;
   if (cfg.sound && cfg.sound !== d.sound) payload.snd = cfg.sound;
@@ -125,6 +129,7 @@ export function decodeCardConfig(encoded) {
       customText: typeof p.t === 'string' ? p.t.trim().slice(0, 480) : '',
       signature: typeof p.s === 'string' && p.s.trim() ? p.s.trim().slice(0, 48) : defSig,
       showSite,
+      setting: VALID_SETTINGS.has(p.bg) ? p.bg : d.setting,
       preset: VALID_PRESETS.has(p.p) ? p.p : d.preset,
       track: VALID_TRACKS.has(p.tr) ? p.tr : d.track,
       sound: VALID_SOUNDS.has(p.snd) ? p.snd : d.sound,
@@ -153,6 +158,8 @@ export function readConfigFromLocation(loc = window.location) {
 
   // Также поддерживаем простые читаемые параметры на случай ручной ссылки (?to=...&role=...&lang=...)
   const base = getDefaultCardConfig();
+  const setting = params.get('scene');
+  if (VALID_SETTINGS.has(setting)) base.setting = setting;
   const hasSimple = params.has('to') || params.has('role') || params.has('lang');
   if (!hasSimple) return base;
 
