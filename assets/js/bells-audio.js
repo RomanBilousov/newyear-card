@@ -596,34 +596,67 @@ export class BellsAudioEngine {
     this.triggerNote(now + 0.016, 0, 0.15, 'bell', 0.30, true);
   }
 
-  /** Мягкий праздничный салют: приглушённый хлопок + россыпь хрустальных колокольчиков */
-  playFireworkSound() {
+  playFireworkSound(phase, pan, duration) {
     const now = this._ensureUnlocked();
     if (now === null) return;
     const ac = this.ctx;
-    // Мягкий глубокий «пуф» салюта вдали
-    if (this.noiseBuf) {
-      const lp = ac.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(520, now);
-      lp.frequency.exponentialRampToValueAtTime(95, now + 0.34);
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.18, now + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
-      const ns = ac.createBufferSource();
-      ns.buffer = this.noiseBuf;
-      ns.connect(lp); lp.connect(g);
-      this._connectWithPan(g, (Math.random() - 0.5) * 0.6, 0.9, 0.7);
-      ns.start(now); ns.stop(now + 0.40);
+    const pitch = .88 + Math.random() * .24;
+
+    // Шум проходит через движущийся фильтр. Случайное смещение не даёт залпам звучать одинаково.
+    const noise = (start, seconds, type, from, to, q, stereo = pan, echo = .55) => {
+      const source = ac.createBufferSource();
+      source.buffer = this.noiseBuf;
+      source.loop = true;
+      source.playbackRate.value = .9 + Math.random() * .2;
+      const filter = ac.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(from * pitch, start);
+      filter.frequency.exponentialRampToValueAtTime(to * pitch, start + seconds);
+      const gain = ac.createGain();
+      gain.gain.value = 0;
+      source.connect(filter).connect(gain);
+      this._connectWithPan(gain, stereo, 1, echo);
+      source.start(start, Math.random() * this.noiseBuf.duration);
+      source.stop(start + seconds);
+      return gain.gain;
+    };
+    const envelope = (gain, start, seconds, peak, attack = .003) => {
+      gain.setValueAtTime(0, start);
+      gain.linearRampToValueAtTime(peak, start + attack);
+      gain.exponentialRampToValueAtTime(.0001, start + seconds);
+    };
+
+    if (phase === 'launch') {
+      // Короткий толчок при старте, струя и узкий свист до самой вершины.
+      envelope(noise(now, .32, 'lowpass', 1350, 140, 1), now, .32, .76);
+      const hiss = noise(now, duration, 'bandpass', 2300, 530, .85);
+      hiss.setValueAtTime(0, now);
+      hiss.linearRampToValueAtTime(.19, now + .055);
+      hiss.exponentialRampToValueAtTime(.012, now + duration * .85);
+      hiss.linearRampToValueAtTime(0, now + duration);
+      const whistle = noise(now, duration, 'bandpass', 780, 2150, 55);
+      whistle.setValueAtTime(0, now);
+      whistle.linearRampToValueAtTime(.7, now + duration * .31);
+      whistle.exponentialRampToValueAtTime(.18, now + duration * .83);
+      whistle.linearRampToValueAtTime(0, now + duration);
+      return;
     }
-    // Россыпь высоких искорок-колокольчиков
-    const sparkle = [83, 86, 91, 93, 95];
-    for (let i = 0; i < 3; i++) {
-      const m = sparkle[Math.floor(Math.random() * sparkle.length)];
-      this.triggerNote(now + 0.02 + i * 0.045, m, 1.3, 'harp', 0.62, true);
+
+    // После вспышки слышны резкий фронт, низкий удар и более далёкое отражение.
+    const boom = now + .055;
+    envelope(noise(boom, .23, 'lowpass', 5800, 420, .7), boom, .23, .58);
+    envelope(noise(boom, 1.45, 'lowpass', 350, 65, 5), boom, 1.45, 1.5, .014);
+    envelope(noise(boom + .19, 1.35, 'lowpass', 580, 105, 2, -pan, .9), boom + .19, 1.35, .52, .036);
+
+    // Два независимых облака потрескивания по краям взрыва.
+    for (const side of [-1, 1]) {
+      const crackle = noise(boom, duration, 'bandpass', 4600, 1500, 1.1, pan + side * .32, .35);
+      for (let t = .16; t < duration - .06; t += .038 + Math.random() * .09) {
+        const peak = (.07 + Math.random() * .24) * (1 - t / duration);
+        envelope(crackle, boom + t, .016 + Math.random() * .02, peak, .001);
+      }
     }
-    this.triggerNote(now + 0.04, 0, 0.22, 'bell', 0.55, true);
   }
 
   /** Встряхивание снежного шара: перезвон бубенцов и восходящее арпеджио */

@@ -7,8 +7,8 @@ import {
   TRACK_OPTIONS,
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js';
-import { WinterScene } from './tree-scene.js?v=2';
+import { BellsAudioEngine } from './bells-audio.js?v=3';
+import { WinterScene } from './tree-scene.js?v=3';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -113,8 +113,10 @@ const scene = new WinterScene(canvas, {
       showFxToast(ui.ornamentToast(count));
     }
   },
-  onFireworkBurst: () => {
-    if (ignited) audio.playFireworkSound();
+  onFireworkSound: (phase, pan, duration) => {
+    if (!isPreviewIntro && !isPreviewLit && (!ignited || audio.playing)) {
+      audio.playFireworkSound(phase, pan, duration);
+    }
   },
   onGiftTap: () => {
     openFortune();

@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
 import { garland, topper } from './lights.js';
+import { Fireworks } from './fireworks.js';
 import { gifts } from './gifts.js';
 
 const TAU = Math.PI * 2;
@@ -11,13 +12,6 @@ const PALETTES = {
   reel: { colors: [0x10b981, 0x34d399, 0xe2e8f0, 0xfde047, 0x059669], tint: 0x6ee7b7 },
   frost: { colors: [0x38bdf8, 0xbae6fd, 0x818cf8, 0xf8fafc, 0xc084fc], tint: 0x7dd3fc },
 };
-
-const FIREWORK_COLORS = [
-  [0xfef08a, 0xfbbf24, 0xffffff],
-  [0xf472b6, 0xfb7185, 0xfef08a],
-  [0x38bdf8, 0x818cf8, 0xe0f2fe],
-  [0x4ade80, 0x86efac, 0xfef08a],
-];
 
 function makeRadialTexture(stops, size = 128) {
   const c = document.createElement('canvas');
@@ -99,7 +93,7 @@ export class WinterScene {
   constructor(canvas, {
     onStarTap,
     onOrnamentPlaced,
-    onFireworkBurst,
+    onFireworkSound,
     onGiftTap,
     interactive = true,
     ignited = false,
@@ -109,7 +103,6 @@ export class WinterScene {
     this.canvas = canvas;
     this.onStarTap = onStarTap || null;
     this.onOrnamentPlaced = onOrnamentPlaced || null;
-    this.onFireworkBurst = onFireworkBurst || null;
     this.onGiftTap = onGiftTap || null;
     this.interactive = interactive;
     this.warm = setting === 'salon';
@@ -150,8 +143,17 @@ export class WinterScene {
 
     this.raycaster = new THREE.Raycaster();
     this.userBaubles = [];     // анимированные шарики, повешенные пользователем
-    this.rockets = [];         // 3D-ракеты фейерверков
-    this.bursts = [];          // сферические 3D-взрывы фейерверков и искр
+    this.fireworks = new Fireworks(this.scene, this.camera, canvas, onFireworkSound, (position, color) => {
+      this.fwLight.position.copy(position);
+      this.fwLight.color.setRGB(...color);
+      this.fwLight.intensity = 12;
+      this.pulseBeat(0.55);
+    });
+    this._onVisibilityChange = () => {
+      if (document.hidden) this.fireworks.clear();
+    };
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    this.bursts = [];          // искры от игрушек, подарков и звёзд
     this.shootingStars = [];   // 3D-падающие звёзды
 
     this._raf = 0;
@@ -427,14 +429,7 @@ export class WinterScene {
       return;
     }
 
-    // 4. Клик по пустому звёздному небу -> запускаем 3D-ракету салюта в точку клика!
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 3.8);
-    const target3D = new THREE.Vector3();
-    if (this.raycaster.ray.intersectPlane(plane, target3D)) {
-      target3D.y = Math.max(1.8, Math.min(6.2, target3D.y));
-      target3D.x = Math.max(-6.5, Math.min(6.5, target3D.x));
-      this._launch3DFirework(target3D);
-    }
+    this.fireworks.launch((ndc.x + 1) / 2, (1 - ndc.y) / 2, this.motion.matches);
   }
 
   _addUserBauble(localPos) {
@@ -524,23 +519,6 @@ export class WinterScene {
     this.bursts.push({ points, geo, mat, vel, life: 1.55, maxLife: 1.55 });
   }
 
-  _launch3DFirework(target3D) {
-    const pal = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
-    const start = new THREE.Vector3(target3D.x + (Math.random() - 0.5) * 1.4, -0.2, target3D.z);
-    const spr = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.glowTex,
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    spr.position.copy(start);
-    spr.scale.set(0.38, 0.38, 1);
-    this.scene.add(spr);
-    this.rockets.push({ spr, start, target: target3D.clone(), progress: 0, duration: 0.52 + Math.random() * 0.2, pal });
-  }
-
   // Публичный API (полностью совместим с card-app.js!)
   applyPreset(key) {
     const palette = Object.hasOwn(PALETTES, key) ? PALETTES[key] : null;
@@ -578,20 +556,7 @@ export class WinterScene {
   }
 
   launchFireworkSalvo() {
-    const narrow = this.camera.aspect < 0.65;
-    const x = narrow ? 1.65 : 3.3;
-    const spots = [
-      new THREE.Vector3(-x, 4.3, -3.5),
-      new THREE.Vector3(x, 4.5, -3.8),
-      new THREE.Vector3(-x * 0.8, 3.1, -3.0),
-      new THREE.Vector3(x * 0.8, 3.3, -3.2),
-    ];
-    spots.forEach((pt, idx) => {
-      setTimeout(() => {
-        const jitter = new THREE.Vector3((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.5, 0);
-        this._launch3DFirework(pt.clone().add(jitter));
-      }, idx * 240);
-    });
+    this.fireworks.salvo(this.motion.matches);
   }
 
   triggerSnowGlobe() {
@@ -765,33 +730,14 @@ export class WinterScene {
     }
     snowAttr.needsUpdate = true;
 
-    // Ракеты 3D-фейерверков
-    for (let i = this.rockets.length - 1; i >= 0; i--) {
-      const rk = this.rockets[i];
-      rk.progress += dt / rk.duration;
-      if (rk.progress >= 1) {
-        this.scene.remove(rk.spr);
-        rk.spr.material.dispose();
-        this._spawn3DBurst(rk.target, 68, rk.pal);
-        this.fwLight.position.copy(rk.target);
-        this.fwLight.color.setHex(rk.pal[0]);
-        this.fwLight.intensity = 7.5;
-        this.pulseBeat(0.55);
-        if (this.onFireworkBurst) this.onFireworkBurst();
-        this.rockets.splice(i, 1);
-        continue;
-      }
-      const ease = 1 - Math.pow(1 - rk.progress, 2.2);
-      rk.spr.position.lerpVectors(rk.start, rk.target, ease);
-    }
-
+    this.fireworks.update(now);
     if (this.fwLight.intensity > 0.05) {
       this.fwLight.intensity *= Math.pow(0.08, dt);
     } else {
       this.fwLight.intensity = 0;
     }
 
-    // 3D-частицы салютов и искр
+    // Искры украшений
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
       b.life -= dt;
@@ -842,6 +788,8 @@ export class WinterScene {
   destroy() {
     cancelAnimationFrame(this._raf);
     this._ro.disconnect();
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
+    this.fireworks.clear();
     this.renderer.dispose();
   }
 }
