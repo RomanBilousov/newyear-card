@@ -15,13 +15,19 @@ import {
   SETTINGS,
   SOUND_OPTIONS,
   TRACK_OPTIONS,
-} from './holidays.js?v=13';
+} from './holidays.js?v=14';
 
 const VALID_LANGS = new Set(LANGS.map((l) => l.id));
 const VALID_SETTINGS = new Set(SETTINGS.map((s) => s.id));
 const VALID_PRESETS = new Set(PRESET_OPTIONS.map((p) => p.id));
 const VALID_TRACKS = new Set(TRACK_OPTIONS.map((t) => t.id));
 const VALID_SOUNDS = new Set(SOUND_OPTIONS.map((s) => s.id));
+
+function readLanguage(value, fallback) {
+  const code = typeof value === 'string' ? value.toLowerCase() : '';
+  if (code === 'uk' || code === 'uk-ua') return 'ua';
+  return VALID_LANGS.has(code) ? code : fallback;
+}
 
 function bytesToBase64Url(bytes) {
   let bin = '';
@@ -111,7 +117,7 @@ export function decodeCardConfig(encoded) {
     const hol = getHoliday(typeof p.h === 'string' ? p.h : DEFAULT_HOLIDAY_ID);
     const d = hol.defaults;
     const roleMeta = getRoleMeta(typeof p.r === 'string' ? p.r : d.role);
-    const lang = VALID_LANGS.has(p.l) ? p.l : d.lang;
+    const lang = readLanguage(p.l, d.lang);
     const formal = typeof p.fm === 'number' ? p.fm === 1 : roleMeta.defaultFormal;
     const showSite = typeof p.w === 'number' ? p.w === 1 : roleMeta.defaultShowSite;
     const defSig = getDefaultSignature(hol.id, roleMeta.id, lang);
@@ -164,7 +170,7 @@ export function readConfigFromLocation(loc = window.location) {
   if (!hasSimple) return base;
 
   const roleMeta = getRoleMeta(params.get('role') || base.role);
-  const lang = VALID_LANGS.has(params.get('lang')) ? params.get('lang') : base.lang;
+  const lang = readLanguage(params.get('lang'), base.lang);
   const formal = params.has('formal') ? params.get('formal') === '1' : roleMeta.defaultFormal;
   return {
     ...base,
