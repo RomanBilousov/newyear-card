@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
-import { garland, topper } from './lights.js';
+import { garland, topper } from './lights.js?v=7';
+import { StyleWave } from './style-wave.js?v=7';
 import { Fireworks } from './fireworks.js?v=4';
 import { Snowstorm } from './snowstorm.js?v=5';
 import { WishStar } from './wish-star.js?v=6';
@@ -11,9 +12,9 @@ const TAU = Math.PI * 2;
 
 // Идентификаторы палитр сохранены для старых ссылок. Праздничная зависит от места.
 const PALETTES = {
-  cozy: { colors: [0xf5c451, 0xd4942a, 0xfff1c9, 0xb91c1c, 0xfbbf24], tint: 0xffb84d },
-  reel: { colors: [0x10b981, 0x34d399, 0xe2e8f0, 0xfde047, 0x059669], tint: 0x6ee7b7 },
-  frost: { colors: [0x38bdf8, 0xbae6fd, 0x818cf8, 0xf8fafc, 0xc084fc], tint: 0x7dd3fc },
+  cozy: { colors: [0xf5c451, 0xd4942a, 0xfff1c9, 0xb91c1c, 0xfbbf24], tints: [0xff8d22, 0xffcd58, 0xff611e] },
+  reel: { colors: [0x10b981, 0x34d399, 0xe2e8f0, 0xfde047, 0x059669], tints: [0x38f9ac, 0x8dffe2, 0x16ce91] },
+  frost: { colors: [0x38bdf8, 0xbae6fd, 0x818cf8, 0xf8fafc, 0xc084fc], tints: [0x62ceff, 0x8d92ff, 0xbdefff] },
 };
 
 function makeRadialTexture(stops, size = 128) {
@@ -186,6 +187,7 @@ export class WinterScene {
         this.fireworks.clear();
         this.storm.stop();
         this.wishStar.stop();
+        if (this.styleWave.active) this.styleWave.finish();
       }
     };
     document.addEventListener('visibilitychange', this._onVisibilityChange);
@@ -197,6 +199,7 @@ export class WinterScene {
     this._ro.observe(canvas);
     this.resize();
     if (interactive) this._bindPointer();
+    this.styleWave = new StyleWave(this.treeGroup, this.baubles, this.lights, this.userBaubles, this.starGroup.position.y);
     this.applyPreset(preset);
     this._loop(this._lastTime);
   }
@@ -283,7 +286,7 @@ export class WinterScene {
       return seed / 4294967296;
     };
     this.needlesMesh = buildFir(random, !this.warm);
-    this.lights = garland(random, this.warm);
+    this.lights = garland(random);
     this.treeGroup.add(this.needlesMesh, this.lights);
     this._ornaments(random);
 
@@ -307,8 +310,9 @@ export class WinterScene {
   }
 
   _ornaments(random) {
-    this.festiveColors = this.warm ? [0xe00929, 0xe8a346, 0x99001f, 0xffde90, 0xb5061a]
-      : [0xd9f4ff, 0x0b779f, 0xecaf54, 0xe5edff, 0x134672];
+    this.festive = this.warm
+      ? { colors: [0xe00929, 0xe8a346, 0x99001f, 0xffde90, 0xb5061a], tints: [0xffb65d] }
+      : { colors: [0xd9f4ff, 0x0b779f, 0xecaf54, 0xe5edff, 0x134672], tints: [0xffd287] };
     this.baubleGeo = new THREE.SphereGeometry(0.115, 24, 16);
     this.capGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.042, 10);
     this.capMat = new THREE.MeshStandardMaterial({ color: 0xefba60, metalness: 0.8, roughness: 0.25 });
@@ -469,7 +473,9 @@ export class WinterScene {
   }
 
   _addUserBauble(localPos) {
-    const hex = this.colors[this.state.userOrnaments % this.colors.length];
+    const { active, previous, palette } = this.styleWave;
+    const colors = (active ? previous : palette).colors;
+    const hex = colors[this.state.userOrnaments % colors.length];
     this.state.userOrnaments += 1;
 
     const grp = new THREE.Group();
@@ -501,7 +507,7 @@ export class WinterScene {
     grp.add(sphere, cap, halo);
     grp.scale.set(0.01, 0.01, 0.01);
     this.treeGroup.add(grp);
-    this.userBaubles.push({ grp, age: 0, halo });
+    this.userBaubles.push({ grp, age: 0, mat, halo, from: mat.color.clone() });
 
     const wp = this.treeGroup.localToWorld(localPos.clone());
     this._spawn3DBurst(wp, 26, [hex, 0xfef08a, 0xffffff]);
@@ -557,15 +563,9 @@ export class WinterScene {
 
   // Публичный API (полностью совместим с card-app.js!)
   applyPreset(key) {
-    const palette = Object.hasOwn(PALETTES, key) ? PALETTES[key] : null;
-    this.state.preset = palette ? key : 'festive';
-    this.colors = palette?.colors ?? this.festiveColors;
-    const color = new THREE.Color();
-    for (let i = 0; i < this.baubles.count; i++) {
-      this.baubles.setColorAt(i, color.setHex(this.colors[i % this.colors.length]));
-    }
-    this.baubles.instanceColor.needsUpdate = true;
-    this.lights.material.uniforms.tint.value.setHex(palette?.tint ?? (this.warm ? 0xffb65d : 0xffd287));
+    this.state.preset = Object.hasOwn(PALETTES, key) ? key : 'festive';
+    const palette = PALETTES[this.state.preset] ?? this.festive;
+    return this.styleWave.change(palette, this.motion.matches);
   }
 
   ignite() {
@@ -658,7 +658,7 @@ export class WinterScene {
     this.lights.material.uniforms.wave.value = this.state.ignited ? ignition * 5 : 5;
     this.lights.material.uniforms.intensity.value = this.state.ignited ? 1.25 : 0.72;
     this.lights.material.uniforms.time.value = this.motion.matches ? 0 : t;
-    const shine = Math.max(this.storm.shine, this.wishStar.shine);
+    const shine = Math.max(this.storm.shine, this.wishStar.shine, this.styleWave.shine);
     this.star.material.emissiveIntensity = 0.28 + ignition * 0.55 + shine * 2;
     this.star.scale.setScalar(1 + shine * .32);
     this.starGlow.scale.setScalar(1.6 + shine * .84);
@@ -705,6 +705,7 @@ export class WinterScene {
 
     this.treeGroup.rotation.y = st.rotY;
     this.starGroup.rotation.y = -st.rotY;
+    this.styleWave.update(now, this.lights.material.uniforms.scale.value);
     this._updateLights(t);
 
     // Упругая анимация появления шариков, повешенных пользователем
@@ -790,6 +791,7 @@ export class WinterScene {
     this.storm.dispose();
     this.wishStar.dispose();
     this.reveal.dispose();
+    this.styleWave.dispose();
     this.starRays.material.map.dispose();
     this.starRays.material.dispose();
     this.renderer.dispose();

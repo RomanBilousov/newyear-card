@@ -807,6 +807,40 @@ export class BellsAudioEngine {
     }
   }
 
+  playStyleSound(climb) {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const { tone, play, bus } = this._magicVoice('style', now);
+    if (!climb) {
+      tone(0, 81, .08, 1.2, 0);
+      return;
+    }
+
+    // Шорох поднимается вместе с искрами, перезвон переходит от края к центру.
+    const ac = this.ctx;
+    const air = ac.createBufferSource();
+    air.buffer = this.noiseBuf;
+    air.loop = true;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 2.8;
+    filter.frequency.setValueAtTime(540, now);
+    filter.frequency.exponentialRampToValueAtTime(6200, now + climb);
+    const envelope = ac.createGain();
+    envelope.gain.setValueCurveAtTime([0, .068, .056, .047, .058, .046, .036, 0], now, climb);
+    air.connect(filter).connect(envelope).connect(bus);
+    play(air, now, climb);
+
+    const shimmer = [57, 64, 71, 76, 73, 81, 85, 83, 88, 92, 90, 95, 100];
+    shimmer.forEach((note, i) => {
+      const u = 1 - (1-i/shimmer.length)**1.25;
+      const pan = .66 * Math.sin(u*12) * (1-u);
+      tone(u*climb, note, .10-.052*u, 1.45-.5*u, pan);
+      tone(u*climb+.083, note+12, .022, .65, -pan);
+    });
+    [69, 76, 85, 93].forEach((note, i) => tone(climb+.028*i, note, .095, 1.95, (i-1.5)*.16));
+  }
+
   playGiftSound(lift) {
     const now = this._ensureUnlocked();
     if (now === null) return;

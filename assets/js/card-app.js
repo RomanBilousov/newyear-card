@@ -7,8 +7,8 @@ import {
   TRACK_OPTIONS,
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=6';
-import { WinterScene } from './tree-scene.js?v=6';
+import { BellsAudioEngine } from './bells-audio.js?v=7';
+import { WinterScene } from './tree-scene.js?v=7';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -56,12 +56,14 @@ siteLink.classList.toggle('is-hidden', !cfg.showSite);
 
 document.getElementById('star-hint').textContent = ui.starHint;
 document.getElementById('restore-label').textContent = ui.showCard;
-for (const [id, label] of [['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn], ['btn-wish', ui.wishBtn], ['btn-fortune', ui.fortuneBtn]]) {
+for (const [id, label] of [
+  ['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn],
+  ['btn-wish', ui.wishBtn], ['btn-fortune', ui.fortuneBtn], ['btn-preset', ui.styleBtn],
+]) {
   const button = document.getElementById(id);
   button.title = label;
   button.querySelector('span').textContent = label;
 }
-document.getElementById('btn-preset').title = ui.styleBtn;
 document.getElementById('wish-title').textContent = ui.wishTitle;
 wishInput.placeholder = ui.wishPlaceholder;
 document.getElementById('btn-wish-send').textContent = ui.wishSend;
@@ -120,7 +122,7 @@ const scene = new WinterScene(canvas, {
     if (effectsAudible()) audio.playWishLaunchSound(flight);
   },
   onOrnamentPlaced: (count, normHeight) => {
-    if (ignited) audio.ringOrnamentBell(normHeight);
+    if (ignited && effectsAudible()) audio.ringOrnamentBell(normHeight);
     if (count === 1 || count % 5 === 0) {
       showFxToast(ui.ornamentToast(count));
     }
@@ -276,9 +278,12 @@ document.getElementById('btn-fortune-close').addEventListener('click', closePopo
 document.getElementById('btn-preset').addEventListener('click', () => {
   const idx = PRESET_OPTIONS.findIndex((p) => p.id === scene.state.preset);
   const next = PRESET_OPTIONS[(idx + 1) % PRESET_OPTIONS.length];
-  scene.applyPreset(next.id);
-  scene.spawnSparkBurst();
-  audio.ringOrnamentBell(0.65);
+  closePopovers();
+  const climb = scene.applyPreset(next.id);
+  if (effectsAudible()) audio.playStyleSound(climb);
+  if ((isPreviewLit || isPreviewIntro) && window.parent !== window) {
+    window.parent.postMessage({ type: 'preset-selected', preset: next.id }, location.origin);
+  }
 });
 
 btnToggleNote.addEventListener('click', () => { noteVisible = !noteVisible; syncUI(); });
@@ -335,6 +340,13 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || e.source !== window.parent) return;
+  if (e.data?.type === 'preview-preset' && (isPreviewLit || isPreviewIntro)) {
+    if (PRESET_OPTIONS.some(p => p.id === e.data.preset) && e.data.preset !== scene.state.preset) {
+      closePopovers();
+      scene.applyPreset(e.data.preset);
+    }
+    return;
+  }
   if (!e.data || e.data.type !== 'preview-mode') return;
   closePopovers();
   if (e.data.mode === 'intro') {

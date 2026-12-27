@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import { height, radius } from './fir.js';
 
 // Ядро, лучи и ореол лампочки рисуются вместе, без отдельного объекта на каждую искру.
-export function garland(random, warm) {
+export function garland(random) {
   const positions = [], phases = [];
   for (let i = 0; i < 860; i++) {
     const h = 0.018 + 0.937 * (1 - Math.sqrt(random()));
@@ -15,16 +15,19 @@ export function garland(random, warm) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute('phase', new T.Float32BufferAttribute(phases, 1));
+  geo.setAttribute('bulbColor', new T.BufferAttribute(new Float32Array(phases.length*3), 3).setUsage(T.DynamicDrawUsage));
   const mat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.CustomBlending,
     blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
     blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     uniforms: {
       intensity: { value: 1 }, time: { value: 0 }, wave: { value: 0 }, scale: { value: 1 },
-      tint: { value: new T.Color(warm ? 0xffb65d : 0xffd287) },
+      crest: { value: -1 },
     },
     vertexShader: `
-      uniform float time, wave, scale, intensity;
+      uniform float time, wave, scale, intensity, crest;
+      attribute vec3 bulbColor;
+      varying vec3 tint;
       attribute float phase;
       varying float power, flare;
       void main() {
@@ -33,10 +36,13 @@ export function garland(random, warm) {
         flare = step(28., phase);
         float flicker = .84 + .16 * sin(phase + time * (1.2 + .04 * phase));
         power = intensity * (.56 + .44 * smoothstep(position.y, position.y + .45, wave)) * flicker;
-        gl_PointSize = scale * (.105 + .18 * fract(phase) + .17 * flare) / -eye.z;
+        float glint = 1.-smoothstep(0.,.36,abs(crest-position.y));
+        tint = mix(bulbColor,vec3(1.,.82,.47),.7*glint);
+        power *= 1.+1.1*glint;
+        gl_PointSize = (1.+.38*glint) * scale * (.105 + .18 * fract(phase) + .17 * flare) / -eye.z;
       }`,
     fragmentShader: `
-      uniform vec3 tint;
+      varying vec3 tint;
       varying float power, flare;
       void main() {
         vec2 p = abs(gl_PointCoord * 2. - 1.);

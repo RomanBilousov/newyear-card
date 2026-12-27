@@ -351,7 +351,22 @@ inpSignature.addEventListener('input', (e) => { state.signature = e.target.value
 inpShowSite.addEventListener('change', (e) => { state.showSite = e.target.checked; syncAll(); });
 inpTrack.addEventListener('change', (e) => { state.track = e.target.value; syncAll({ updateFrame: false }); });
 inpSound.addEventListener('change', (e) => { state.sound = e.target.value; syncAll({ updateFrame: false }); });
-inpPreset.addEventListener('change', (e) => { state.preset = e.target.value; syncAll(); });
+function previewPreset() {
+  previewFrame.contentWindow?.postMessage({ type: 'preview-preset', preset: state.preset }, location.origin);
+}
+// Если при выборе стиля ещё загружалась новая сцена, передаём выбор и после загрузки.
+previewFrame.addEventListener('load', previewPreset);
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== previewFrame.contentWindow) return;
+  if (e.data?.type !== 'preset-selected' || !PRESET_OPTIONS.some(p => p.id === e.data.preset)) return;
+  state.preset = e.data.preset;
+  syncAll({ updateFrame: false });
+});
+inpPreset.addEventListener('change', () => {
+  state.preset = inpPreset.value;
+  syncAll({ updateFrame: false });
+  previewPreset();
+});
 
 btnCopyUrl.addEventListener('click', () => {
   saveToHistory();

@@ -121,7 +121,7 @@ h1 em { display: block; color: var(--gold); font-size: 1.13em; }
 }
 .intro-sub:empty { display: none; }
 .btn-ignite:hover { filter: brightness(1.09); }
-body:not(.lit) .music-pill, body:not(.lit) .action-pill button:not(#btn-firework, #btn-snowglobe, #btn-wish, #btn-fortune) { display: none; }
+body:not(.lit) .music-pill, body:not(.lit) #btn-toggle-note { display: none; }
 body:not(.lit) .top-bar { left: auto; top: max(4%, env(safe-area-inset-top)); right: 3%; }
 body:not(.lit) .action-pill {
   gap: 10px;
@@ -206,6 +206,10 @@ body:not(.lit) .svg-icon { width: 22px; height: 22px; stroke-width: 1.35; }
     gap: 7px;
     white-space: nowrap;
   }
+}
+@media (1080px <= width < 1190px) {
+  .lit .action-pill .icon-btn:has(.effect-label) { padding: 0 6px; gap: 4px; }
+  .lit .action-pill { gap: 4px; }
 }
 
 .icon-btn:hover {
@@ -623,8 +627,7 @@ body.gift-open :is(.intro-overlay, .greeting-sheet, .restore-pill, .fx-toast) {
 @media (max-width: 560px) {
   .pill-divider,
   #btn-sound-mode,
-  #btn-toggle-note,
-  .hide-xs {
+  #btn-toggle-note {
     display: none;
   }
   .action-pill {
@@ -660,7 +663,7 @@ body.gift-open :is(.intro-overlay, .greeting-sheet, .restore-pill, .fx-toast) {
 @media (max-width: 650px) {
   .top-bar { left: 7px; right: 7px; gap: 4px; }
   #btn-toggle-note, #btn-sound-mode, .pill-divider { display: none; }
-  .pill-select { max-width: min(115px, calc(100vw - 220px)); }
+  .pill-select { max-width: min(115px, calc(100vw - 250px)); }
   .greeting-sign-wrap { gap: 2px; }
 }
 @media (max-height: 490px) and (aspect-ratio >= 1.05) {
