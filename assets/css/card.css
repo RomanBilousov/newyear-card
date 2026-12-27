@@ -121,7 +121,7 @@ h1 em { display: block; color: var(--gold); font-size: 1.13em; }
 }
 .intro-sub:empty { display: none; }
 .btn-ignite:hover { filter: brightness(1.09); }
-body:not(.lit) .music-pill, body:not(.lit) .action-pill button:not(#btn-firework, #btn-snowglobe, #btn-wish) { display: none; }
+body:not(.lit) .music-pill, body:not(.lit) .action-pill button:not(#btn-firework, #btn-snowglobe, #btn-wish, #btn-fortune) { display: none; }
 body:not(.lit) .top-bar { left: auto; top: max(4%, env(safe-area-inset-top)); right: 3%; }
 body:not(.lit) .action-pill {
   gap: 10px;
@@ -571,18 +571,53 @@ main:has(.fx-toast:not(.is-hidden)) .intro-hint { visibility: hidden; }
   transform: scale(0.96);
 }
 
+body.gift-open :is(.intro-overlay, .greeting-sheet, .restore-pill, .fx-toast) {
+  opacity: 0;
+  visibility: hidden;
+}
+#fortune-popover {
+  top: 46%;
+  left: 50%;
+  right: auto;
+  width: min(440px, calc(100% - 32px));
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  transition: opacity .42s, transform .58s cubic-bezier(.18,.85,.23,1);
+}
+#fortune-popover.is-hidden { transform: translate(-50%, -48%) scale(.42); }
+#fortune-popover .popover-glass {
+  max-height: 37dvh;
+  overflow: auto;
+  padding: 18px 24px 22px;
+  border-color: #ffdf9566;
+  box-shadow: 0 12px 60px #0006, inset 0 0 28px #ffde8a0c;
+  text-align: center;
+}
+#fortune-popover .popover-head { justify-content: center; position: relative; }
+#fortune-popover .mini-close { position: absolute; right: -10px; }
+#fortune-title { letter-spacing: .04em; font-size: 13px; }
 .fortune-text {
-  margin: 0 0 14px;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: #f1f5f9;
+  margin: 16px 0 20px;
+  font: 500 clamp(21px,3.3dvh,28px)/1.12 Cormorant,serif;
+  text-wrap: balance;
+  color: #fff6e4;
   user-select: text;
   -webkit-user-select: text;
 }
-
-.fortune-actions {
-  display: flex;
-  justify-content: flex-end;
+.fortune-actions { text-align: center; }
+#btn-fortune-next { border-radius: 24px; padding: 8px 20px; }
+@media (max-height: 570px) {
+  #fortune-popover { top: 51%; }
+  #fortune-popover .popover-glass { max-height: calc(51dvh - 54px); padding: 10px 20px; }
+  .fortune-text { font-size: 18px; margin: 8px 0; }
+}
+@media (aspect-ratio > 1.05) {
+  body.lit .wish-toast { top: auto; bottom: 5%; }
+}
+@media (max-aspect-ratio: 1.05) {
+  body:not(.lit).gift-open .top-bar { visibility: hidden; }
+  body.lit .wish-toast { top: 65%; }
+  body.lit:not(.reading) .wish-toast { top: 13%; }
 }
 
 @media (max-width: 560px) {

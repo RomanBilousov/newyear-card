@@ -4,13 +4,14 @@ import * as T from '../vendor/three.module.min.js';
 // при смене ориентации телефона и при приближении камеры к ёлке.
 const vertexShader = `
   uniform float time, flight, reduced;
-  uniform vec2 viewport;
+  uniform vec2 viewport, target;
   varying float kind, power, spin;
   varying vec3 tint;
 
   vec2 arc(float u, bool portrait) {
-    float y = portrait ? .355 - .175 * sin(u * 3.14159) : .26 + .055*u - .16*sin(u * 3.14159);
-    return vec2(mix(.045,portrait ? .76 : .89,u), y);
+    float start = portrait ? .38 : .285;
+    float arch = min(.154, .58 * target.y);
+    return mix(vec2(.045, start),target,u) - vec2(0.,arch*sin(u*3.14159));
   }
 
   void main() {
@@ -61,7 +62,7 @@ const vertexShader = `
       tint = mix(vec3(1.,.57,.16),vec3(1.,.96,.78),seed);
     }
     if (reduced > .5) {
-      p = vec2(portrait ? .25 : .49,.23);
+      p = target;
       spin = 0.;
       power = smoothstep(0.,.5,time) * (1.-smoothstep(.65,1.6,time));
     }
@@ -107,7 +108,7 @@ function makeStar() {
     blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
     blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
     uniforms: {
-      viewport: { value: new T.Vector2() }, time: { value: 0 },
+      target: { value: new T.Vector2() }, viewport: { value: new T.Vector2() }, time: { value: 0 },
       flight: { value: 0 }, reduced: { value: 0 },
     },
   });
@@ -120,6 +121,7 @@ function makeStar() {
 export class WishStar {
   constructor(scene) {
     this.scene = scene;
+    this.stop();
   }
 
   launch(reduced, now = performance.now()) {
@@ -127,6 +129,7 @@ export class WishStar {
       this.star = makeStar();
       this.scene.add(this.star);
     }
+    this.turn = this.shine = 0;
     this.started = now;
     this.flight = reduced ? 0 : 3.45;
     this.star.visible = true;
@@ -136,15 +139,28 @@ export class WishStar {
     return this.flight;
   }
 
-  update(now, canvas) {
+  update(now, canvas, topper) {
     if (!this.star?.visible) return;
     const age = Math.max(0, now - this.started) / 1000;
-    if (age > this.flight + 2.25) return this.stop();
-    this.star.material.uniforms.time.value = age;
-    this.star.material.uniforms.viewport.value.set(canvas.width, canvas.height);
+    const elapsed = age - this.flight;
+    const uniforms = this.star.material.uniforms;
+    uniforms.time.value = age;
+    uniforms.viewport.value.set(canvas.width, canvas.height);
+    uniforms.target.value.set((1 + topper.x) / 2, (1 - topper.y) / 2);
+    if (elapsed < 0) return;
+    const duration = this.flight ? 4.2 : 1.6;
+    const flare = this.flight ? .86 + .54 * Math.exp(-elapsed * 3) : .8;
+    this.shine = flare * T.MathUtils.smoothstep(elapsed, 0, this.flight ? .09 : .46)
+      * (1 - T.MathUtils.smoothstep(elapsed, duration * .55, duration));
+    const previous = this.turn;
+    if (this.flight) this.turn = 2 * Math.PI * T.MathUtils.smootherstep(elapsed, 0, duration);
+    const delta = this.turn - previous;
+    if (elapsed >= duration) this.stop();
+    if (this.flight) return delta;
   }
 
   stop() {
+    this.shine = this.turn = 0;
     if (this.star) this.star.visible = false;
   }
 

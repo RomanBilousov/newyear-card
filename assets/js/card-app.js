@@ -7,8 +7,8 @@ import {
   TRACK_OPTIONS,
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=5';
-import { WinterScene } from './tree-scene.js?v=5';
+import { BellsAudioEngine } from './bells-audio.js?v=6';
+import { WinterScene } from './tree-scene.js?v=6';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -56,17 +56,16 @@ siteLink.classList.toggle('is-hidden', !cfg.showSite);
 
 document.getElementById('star-hint').textContent = ui.starHint;
 document.getElementById('restore-label').textContent = ui.showCard;
-for (const [id, label] of [['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn], ['btn-wish', ui.wishBtn]]) {
+for (const [id, label] of [['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn], ['btn-wish', ui.wishBtn], ['btn-fortune', ui.fortuneBtn]]) {
   const button = document.getElementById(id);
   button.title = label;
   button.querySelector('span').textContent = label;
 }
-document.getElementById('btn-fortune').title = ui.fortuneBtn;
 document.getElementById('btn-preset').title = ui.styleBtn;
 document.getElementById('wish-title').textContent = ui.wishTitle;
 wishInput.placeholder = ui.wishPlaceholder;
 document.getElementById('btn-wish-send').textContent = ui.wishSend;
-document.getElementById('fortune-title').textContent = ui.fortuneTitle;
+document.getElementById('fortune-title').textContent = ui.fortuneBtn;
 document.getElementById('btn-fortune-next').textContent = ui.fortuneNext;
 
 const selectTrack = document.getElementById('select-track');
@@ -86,6 +85,7 @@ let wishTimer = null;
 
 function showFxToast(msg) {
   fxToast.textContent = msg;
+  fxToast.classList.toggle('wish-toast', msg === ui.wishSent);
   fxToast.classList.remove('is-hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => fxToast.classList.add('is-hidden'), 2400);
@@ -93,6 +93,12 @@ function showFxToast(msg) {
 
 function closePopovers() {
   wishPopover.classList.add('is-hidden');
+  if (document.body.classList.contains('gift-open')) {
+    scene.reveal.close();
+    audio.stopGiftSound();
+    document.body.classList.remove('gift-open');
+    if (fortunePopover.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+  }
   fortunePopover.classList.add('is-hidden');
 }
 
@@ -124,9 +130,13 @@ const scene = new WinterScene(canvas, {
       audio.playFireworkSound(phase, pan, duration);
     }
   },
-  onGiftTap: () => {
-    openFortune();
+  onGiftTap: (delay) => {
+    wishPopover.classList.add('is-hidden');
+    document.body.classList.add('gift-open');
+    if (effectsAudible()) audio.playGiftSound(delay);
   },
+  onGiftDismiss: closePopovers,
+  onFortune: openFortune,
 });
 
 
@@ -186,12 +196,15 @@ function openFortune() {
     fortuneIdx = (fortuneIdx + 1) % fortunes.length;
   }
   fortunePopover.classList.remove('is-hidden');
-  if (ignited) audio.ringOrnamentBell(0.75);
-  scene.spawnSparkBurst();
+  document.getElementById('btn-fortune-next').focus({ preventScroll: true });
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (scene.reveal.gift) {
+      closePopovers();
+      scene.reveal.finish();
+    }
     audio.stopEffects();
     clearTimeout(wishTimer);
   }
@@ -250,12 +263,14 @@ document.getElementById('wish-form').addEventListener('submit', (e) => {
 });
 
 document.getElementById('btn-fortune').addEventListener('click', () => {
-  const wasOpen = !fortunePopover.classList.contains('is-hidden');
-  if (wasOpen) closePopovers();
-  else openFortune();
+  if (document.body.classList.contains('gift-open')) closePopovers();
+  else scene.openGift();
 });
 
-document.getElementById('btn-fortune-next').addEventListener('click', openFortune);
+document.getElementById('btn-fortune-next').addEventListener('click', () => {
+  scene.reveal.repeat();
+  if (effectsAudible()) audio.playGiftSound(0);
+});
 document.getElementById('btn-fortune-close').addEventListener('click', closePopovers);
 
 document.getElementById('btn-preset').addEventListener('click', () => {
@@ -295,7 +310,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target === canvas) {
     if (e.key === 'ArrowLeft') scene.state.rotY -= 0.16;
     else if (e.key === 'ArrowRight') scene.state.rotY += 0.16;
-    else if (e.key === 'Enter') openFortune();
+    else if (e.key === 'Enter' && !e.repeat) scene.openGift();
     else if (e.key === ' ') scene.addOrnament();
     if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
       e.preventDefault();
@@ -321,6 +336,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || e.source !== window.parent) return;
   if (!e.data || e.data.type !== 'preview-mode') return;
+  closePopovers();
   if (e.data.mode === 'intro') {
     ignited = false;
     scene.setIgnitedImmediate(false);

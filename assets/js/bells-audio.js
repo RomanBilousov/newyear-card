@@ -665,7 +665,7 @@ export class BellsAudioEngine {
   }
 
   // У каждого эффекта свой выход. Фоновая мелодия продолжает идти тише,
-  // пока не отзвучат оба эффекта, даже если их запустили одновременно.
+  // пока не отзвучат все эффекты, даже если их запустили одновременно.
   _magicVoice(name, now) {
     const ac = this.ctx;
     this._stopVoice(name);
@@ -807,6 +807,27 @@ export class BellsAudioEngine {
     }
   }
 
+  playGiftSound(lift) {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const { tone } = this._magicVoice('gift', now);
+    if (lift) {
+      tone(0, 62, .085, 1.12, -.18);
+      tone(.22, 69, .08, .91, .12);
+    }
+    // Подъём крышки, разлёт искр и затихающий аккорд под карточкой.
+    [74, 81, 86, 88, 93, 97].forEach((note, i) =>
+      tone(lift + i*.067, note, .125 - i*.012, 1.64, Math.sin(i*2)*.54));
+    [62, 69, 78].forEach((note, i) => tone(lift + .31 + i*.055, note, .059, 2.15, (i-1)*.22, true));
+    tone(lift + .49, 90, .11, 2.38, 0);
+  }
+
+  stopGiftSound() {
+    if (!this.magic.has('gift')) return;
+    this._stopVoice('gift');
+    this._mixMusic();
+  }
+
   playWishLaunchSound(flight) {
     const now = this._ensureUnlocked();
     if (now === null) return;
@@ -817,13 +838,17 @@ export class BellsAudioEngine {
       const notes = [69,76,78,85,83,90,88,81,86,93,88,90,97,95,100];
       notes.forEach((note, i) => {
         const u = (i / notes.length) ** 1.22;
-        const pan = 1.48*u - .76;
+        const pan = 1.04*u - .76;
         tone(u*flight, note, .108 - u*.049, 1.65, pan);
         tone(u*flight + .14, note + 12, .024, .89, pan - .14);
       });
     }
+    if (flight) {
+      [50, 69, 78].forEach((note, i) => tone(flight + .07*i, note, .05, 3.48, (i-1)*.28, true));
+      [93, 86, 90, 98].forEach((note, i) => tone(flight + .8 + .49*i, note, .073 - .01*i, 1.86, .56*Math.cos(i*2)));
+    }
     [74,81,90,97].forEach((note, i) => {
-      tone(flight + i*.046, note, .105, 2.05 - i*.1, flight ? .72 - .19*i : 0);
+      tone(flight + i*.046, note, .105, 2.05 - i*.1, flight ? .36 - .12*i : 0);
     });
   }
 

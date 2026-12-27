@@ -3,8 +3,9 @@ import { buildFir, height, radius } from './fir.js';
 import { garland, topper } from './lights.js';
 import { Fireworks } from './fireworks.js?v=4';
 import { Snowstorm } from './snowstorm.js?v=5';
-import { WishStar } from './wish-star.js?v=5';
-import { gifts } from './gifts.js';
+import { WishStar } from './wish-star.js?v=6';
+import { gifts } from './gifts.js?v=6';
+import { GiftReveal } from './gift-reveal.js?v=6';
 
 const TAU = Math.PI * 2;
 
@@ -120,6 +121,8 @@ export class WinterScene {
     onOrnamentPlaced,
     onFireworkSound,
     onGiftTap,
+    onFortune,
+    onGiftDismiss,
     interactive = true,
     ignited = false,
     setting = 'lake',
@@ -128,7 +131,8 @@ export class WinterScene {
     this.canvas = canvas;
     this.onStarTap = onStarTap || null;
     this.onOrnamentPlaced = onOrnamentPlaced || null;
-    this.onGiftTap = onGiftTap || null;
+    this.onGiftTap = onGiftTap;
+    this.onGiftDismiss = onGiftDismiss;
     this.interactive = interactive;
     this.warm = setting === 'salon';
     this.motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -163,6 +167,8 @@ export class WinterScene {
     this._shadow(0, 0, 5.2, 0.92);
     this._buildTree();
     this._buildGifts();
+    this.reveal = new GiftReveal(this.scene, this.glowTex, onFortune);
+    this.topperNdc = new THREE.Vector3();
     this._buildSnowfall();
     this.storm = new Snowstorm(this.scene);
     this.wishStar = new WishStar(this.scene);
@@ -375,6 +381,10 @@ export class WinterScene {
   _bindPointer() {
     const c = this.canvas;
     c.addEventListener('pointerdown', (e) => {
+      if (this.reveal.gift) {
+        this.onGiftDismiss?.();
+        return;
+      }
       this.state.dragging = true;
       this.state.dragMoved = false;
       this.state.lastX = this.startX = e.clientX;
@@ -411,6 +421,7 @@ export class WinterScene {
 
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (this.reveal.gift) return;
       this.state.targetDist = Math.max(5.2, Math.min(12.2, this.state.targetDist + e.deltaY * 0.0055));
     }, { passive: false });
   }
@@ -436,12 +447,7 @@ export class WinterScene {
       let obj = giftHits[0].object;
       while (obj.parent && !obj.userData.isGift) obj = obj.parent;
       if (obj.userData.isGift) {
-        obj.userData.hop = 1.0;
-        const wp = new THREE.Vector3();
-        obj.getWorldPosition(wp);
-        wp.y += 0.28;
-        this._spawn3DBurst(wp, 32, [0xfef08a, 0xf472b6, 0xffffff]);
-        if (this.onGiftTap) this.onGiftTap();
+        this.openGift(obj);
         return;
       }
     }
@@ -589,11 +595,26 @@ export class WinterScene {
     this.fireworks.salvo(this.motion.matches);
   }
 
+  openGift(gift) {
+    if (!gift) {
+      const point = new THREE.Vector3();
+      const distance = box => box.getWorldPosition(point).distanceToSquared(this.camera.position);
+      gift = this.giftBoxes.reduce((a, b) => distance(a) < distance(b) ? a : b);
+    }
+    const delay = this.reveal.open(gift, this.motion.matches);
+    this.onGiftTap?.(delay);
+  }
+
   triggerSnowGlobe() {
     return this.storm.start(this.motion.matches);
   }
 
   launchShootingStar() {
+    // После сильного приближения верхушка может оказаться за границей кадра.
+    if (this.state.targetDist < 8.55) {
+      this.state.targetDist = 8.55;
+      if (this.motion.matches) this.state.camDist = 8.55;
+    }
     const flight = this.wishStar.launch(this.motion.matches);
     this.onStarTap?.(flight);
     return flight;
@@ -629,7 +650,7 @@ export class WinterScene {
     st.camPolar = THREE.MathUtils.damp(st.camPolar, st.targetPolar, 8, dt);
     this.camera.position.set(0, 2.4 + Math.cos(st.camPolar) * st.camDist, Math.sin(st.camPolar) * st.camDist);
     this.camera.lookAt(0, 2.4, 0);
-    this.starGroup.rotation.y = -st.rotY;
+    this.camera.updateMatrixWorld();
   }
 
   _updateLights(t) {
@@ -637,13 +658,13 @@ export class WinterScene {
     this.lights.material.uniforms.wave.value = this.state.ignited ? ignition * 5 : 5;
     this.lights.material.uniforms.intensity.value = this.state.ignited ? 1.25 : 0.72;
     this.lights.material.uniforms.time.value = this.motion.matches ? 0 : t;
-    const shine = this.storm.shine;
+    const shine = Math.max(this.storm.shine, this.wishStar.shine);
     this.star.material.emissiveIntensity = 0.28 + ignition * 0.55 + shine * 2;
     this.star.scale.setScalar(1 + shine * .32);
     this.starGlow.scale.setScalar(1.6 + shine * .84);
     this.starRays.visible = shine > 0;
     this.starRays.material.opacity = shine;
-    this.starRays.material.rotation = .785 + this.storm.turn * .5;
+    this.starRays.material.rotation = .785 + (this.storm.turn + this.wishStar.turn) * .5;
     this.starRays.scale.setScalar(1.28 + shine * .96);
     this.starGlow.material.opacity = 0.7 + ignition * 0.27;
     this.treeLightLow.intensity = 1 + ignition * 2 + beatPulse;
@@ -665,7 +686,11 @@ export class WinterScene {
       st.ignition = Math.min(1.0, st.ignition + dt * 0.58);
     }
 
-    const turn = this.storm.update(now, this.lights.material.uniforms.scale.value);
+    this._updateCamera(dt);
+    const stormTurn = this.storm.update(now, this.lights.material.uniforms.scale.value);
+    // Верхушка на оси вращения. Проекция учитывает и зум, и место под текст.
+    this.starGroup.getWorldPosition(this.topperNdc).project(this.camera);
+    const turn = this.wishStar.update(now, this.canvas, this.topperNdc) ?? stormTurn;
     if (!st.dragging) {
       if (turn !== undefined) {
         st.rotY += turn;
@@ -679,8 +704,7 @@ export class WinterScene {
     }
 
     this.treeGroup.rotation.y = st.rotY;
-
-    this._updateCamera(dt);
+    this.starGroup.rotation.y = -st.rotY;
     this._updateLights(t);
 
     // Упругая анимация появления шариков, повешенных пользователем
@@ -693,18 +717,6 @@ export class WinterScene {
         ub.grp.scale.setScalar(bounce);
       }
       ub.halo.material.opacity = 0.45 + 0.35 * Math.sin(t * 3.2 + i) + st.beatPulse * 0.25;
-    }
-
-    // Прыжок подарков при клике
-    for (const g of this.giftBoxes) {
-      if (g.userData.hop > 0) {
-        g.userData.hop = Math.max(0, g.userData.hop - dt * 2.0);
-        const hVal = Math.sin(g.userData.hop * Math.PI);
-        g.position.y = g.userData.baseY + hVal * 0.42;
-        g.rotation.y += dt * 4.5 * hVal;
-      } else {
-        g.position.y = g.userData.baseY;
-      }
     }
 
     // Фоновый снег продолжает падать независимо от метели.
@@ -766,8 +778,8 @@ export class WinterScene {
       b.mat.opacity = Math.max(0, Math.min(1, (b.life / b.maxLife) * 1.4));
     }
 
-    this.wishStar.update(now, this.canvas);
     this.renderer.render(this.scene, this.camera);
+    this.reveal.render(this.renderer, this.camera, st, now);
   }
 
   destroy() {
@@ -777,6 +789,7 @@ export class WinterScene {
     this.fireworks.clear();
     this.storm.dispose();
     this.wishStar.dispose();
+    this.reveal.dispose();
     this.starRays.material.map.dispose();
     this.starRays.material.dispose();
     this.renderer.dispose();

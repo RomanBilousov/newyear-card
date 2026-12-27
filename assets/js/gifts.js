@@ -55,26 +55,39 @@ export function gifts(warm) {
     const group = new T.Group();
     group.position.set(x, h / 2, z);
     group.rotation.y = angle;
-    group.userData = { isGift: true, baseY: h / 2, hop: 0 };
-    function box(width, height, depth, y, material) {
+    group.userData = { isGift: true, w, h, d };
+    function box(width, height, depth, y, material, parent = group, x = 0, z = 0) {
       const part = new T.Mesh(cube, material);
       part.scale.set(width, height, depth);
-      part.position.y = y;
-      group.add(part);
+      part.position.set(x, y, z);
+      parent.add(part);
     }
-    box(w, h, d, 0, wraps[color]);
-    const lid = new T.MeshStandardMaterial({ color: colors[color], roughness: 0.5 });
-    box(w + 0.016, 0.065, d + 0.016, h / 2 - 0.026, lid);
-    box(w + 0.018, 0.006, d + 0.018, h / 2 - 0.052, gold);
-    box(w + 0.022, h + 0.011, 0.067, 0.006, gold);
-    box(0.067, h + 0.014, d + 0.022, 0.007, gold);
-    box(0.05, 0.04, 0.06, h / 2 + 0.035, gold);
+    // Четыре стенки. Ленты заканчиваются на краях открытого короба.
+    const thickness = .012;
+    const body = h - .035;
+    box(w, thickness, d, -h/2 + thickness/2, gold);
+    for (const side of [-1, 1]) {
+      box(w, body, thickness, -.0175, wraps[color], group, 0, side*(d-thickness)/2);
+      box(thickness, body, d-2*thickness, -.0175, wraps[color], group, side*(w-thickness)/2);
+      box(.067, body, .004, -.0175, gold, group, 0, side*d/2);
+      box(.004, body, .067, -.0175, gold, group, side*w/2);
+    }
+    const lid = new T.Group();
+    lid.name = 'lid';
+    lid.position.y = h / 2;
+    group.add(lid);
+    const top = new T.MeshStandardMaterial({ color: colors[color], roughness: 0.5 });
+    box(w + .016, .065, d + .016, -.026, top, lid);
+    box(w + .018, .006, d + .018, -.052, gold, lid);
+    box(w + .022, .072, .067, -.024, gold, lid);
+    box(.067, .074, d + .022, -.023, gold, lid);
+    box(.05, .04, .06, .035, gold, lid);
     for (let j = 0; j < 6; j++) {
       const loop = new T.Mesh(bow, gold);
-      loop.position.y = h / 2 + 0.03;
+      loop.position.y = 0.03;
       loop.rotation.y = j * Math.PI / 3;
       loop.scale.setScalar(j % 2 ? 0.8 : 1);
-      group.add(loop);
+      lid.add(loop);
     }
     return group;
   };

@@ -21,7 +21,7 @@
   <meta name="twitter:image" content="https://newyear.romanbilousov.com/assets/img/og-newyear-2027.png" />
 
   <link rel="icon" type="image/svg+xml" href="./assets/img/favicon.svg" />
-  <link rel="stylesheet" href="./assets/css/card.css?v=5" />
+  <link rel="stylesheet" href="./assets/css/card.css?v=6" />
 </head>
 <body>
   <main class="stage-root" id="stage-root">
@@ -87,6 +87,7 @@
             <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/>
             <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>
           </svg>
+          <span class="effect-label"></span>
         </button>
         <button id="btn-preset" type="button" class="icon-btn hide-xs" title="Сменить стиль ёлки">
           <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -120,11 +121,11 @@
       </form>
     </section>
 
-    <!-- Floating Fortune Popover («Пожелание-сюрприз на 2027») -->
+    <!-- Floating Fortune Popover («Предсказание на 2027») -->
     <section id="fortune-popover" class="modal-popover is-hidden" aria-live="polite">
       <div class="popover-glass">
         <div class="popover-head">
-          <span id="fortune-title" class="popover-title">Пожелание-сюрприз на 2027</span>
+          <span id="fortune-title" class="popover-title">Предсказание на 2027</span>
           <button id="btn-fortune-close" type="button" class="mini-close" aria-label="Закрыть">
             <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -170,6 +171,6 @@
     </button>
   </main>
 
-  <script type="module" src="./assets/js/card-app.js?v=5"></script>
+  <script type="module" src="./assets/js/card-app.js?v=6"></script>
 </body>
 </html>
