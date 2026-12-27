@@ -21,11 +21,28 @@
   <meta name="twitter:image" content="https://newyear.romanbilousov.com/assets/img/og-newyear-2027.png" />
 
   <link rel="icon" type="image/svg+xml" href="./assets/img/favicon.svg" />
-  <link rel="stylesheet" href="./assets/css/card.css?v=11" />
+  <link rel="stylesheet" href="./assets/css/card.css?v=12" />
+  <link rel="stylesheet" href="./assets/css/magic.css?v=12" />
 </head>
 <body>
   <main class="stage-root" id="stage-root">
     <canvas tabindex="0" id="tree-canvas" class="tree-canvas" aria-label="Интерактивная 3D-ёлка"></canvas>
+    <span id="monogram" aria-hidden="true" hidden></span>
+    <div id="magic-tools" class="glass-pill">
+      <button id="btn-keepsake" type="button" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="14" r="8"/><path d="M9 6V3h6v3m-3-3V1M6 12l3 3 3-3 3 3 3-3"/>
+        </svg><span></span>
+      </button>
+      <time id="countdown" datetime="2027-01-01T00:00"></time>
+      <button id="btn-stars" type="button" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="4" cy="16" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="14" r="2"/><circle cx="21" cy="8" r="2"/>
+          <path d="M5 14l4-6m2 0 3 4m3 1 3-3M10 18v4m-2-2h4"/>
+        </svg><span></span>
+      </button>
+    </div>
+    <div id="year-flare" role="status" hidden>2027</div>
 
     <!-- Intro Screen: «Зажечь ёлку» -->
     <section id="intro-overlay" class="intro-overlay" aria-live="polite">
@@ -134,6 +151,7 @@
           </button>
         </div>
         <p id="fortune-text" class="fortune-text"></p>
+        <p id="gift-progress"></p>
         <div class="fortune-actions">
           <button id="btn-fortune-next" type="button" class="wish-send-btn">Ещё одно</button>
         </div>
@@ -172,6 +190,24 @@
     </button>
   </main>
 
-  <script type="module" src="./assets/js/card-app.js?v=11"></script>
+  <dialog id="keepsake" aria-labelledby="keepsake-name" aria-describedby="keepsake-wish">
+    <button class="mini-close" type="button" autofocus>×</button>
+    <div class="glass-ball">
+      <div class="gold-cap"></div>
+      <span aria-hidden="true">✧　✦　✧</span>
+      <h2 id="keepsake-name"></h2>
+      <p id="keepsake-wish"></p>
+      <span aria-hidden="true">2027</span>
+    </div>
+  </dialog>
+  <dialog id="stars" aria-labelledby="stars-title">
+    <button class="mini-close" type="button">×</button>
+    <h2 id="stars-title"></h2>
+    <div id="shapes"></div>
+    <div id="sky-map"></div>
+    <p id="stars-progress" role="status"></p>
+    <button id="stars-again" type="button"></button>
+  </dialog>
+  <script type="module" src="./assets/js/card-app.js?v=12"></script>
 </body>
 </html>

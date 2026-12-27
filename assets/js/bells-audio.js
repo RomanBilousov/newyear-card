@@ -618,6 +618,57 @@ export class BellsAudioEngine {
     this.triggerNote(now + 0.016, 0, 0.15, 'bell', 0.30, true);
   }
 
+  glass(id, height) {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const { tone } = this._magicVoice('glass-' + id % 5, now);
+    const pitch = [72, 74, 76, 79, 81, 83][id % 6] + (height > 2.35 ? 12 : 0);
+    const pan = .42 * Math.sin(id * 3.7);
+    tone(0, pitch, .14, 1.15 + .45*Math.sin(id), pan);
+    tone(.012, pitch + 12 + .17*Math.cos(id*2), .058, .78, pan);
+  }
+
+  midnight() {
+    const now = this._ensureUnlocked();
+    if (now === null) return;
+    const { tone } = this._magicVoice('midnight', now);
+    for (let i = 0; i < 12; i++) {
+      const t = i * 1.25;
+      tone(t, 48, .19, 5, .24);
+      tone(t, 60.12, .115, 3.5, -.24);
+      tone(t, 67.2, .07, 2, 0);
+      tone(t, 82.5, .04, .45, 0);
+    }
+  }
+
+  fireplace(enabled) {
+    if (this.fire && !enabled) {
+      this.fire.stop();
+      this.fire = null;
+    }
+    if (!enabled || this.fire || !this.playing || !this.ctx) return;
+    const ac = this.ctx;
+    const buffer = ac.createBuffer(1, ac.sampleRate*13, ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    let rumble = 0, pop = 0;
+    const decay = Math.exp(-105/ac.sampleRate);
+    for (let i = 0; i < data.length; i++) {
+      const noise = Math.random()*2-1;
+      rumble += .025*(noise-rumble);
+      if (Math.random() < 8/ac.sampleRate) pop = Math.random()**3*.15;
+      data[i] = rumble*.19 + pop*noise;
+      pop *= decay;
+    }
+    const fire = ac.createBufferSource();
+    fire.buffer = buffer;
+    fire.loop = true;
+    const filter = ac.createBiquadFilter();
+    filter.frequency.value = 4600;
+    fire.connect(filter).connect(this.master);
+    fire.start();
+    this.fire = fire;
+  }
+
   playFireworkSound(phase, pan, duration) {
     const now = this._ensureUnlocked();
     if (now === null) return;
@@ -940,6 +991,7 @@ export class BellsAudioEngine {
   }
 
   stop() {
+    this.fireplace(false);
     this.stopEffects();
     this.playing = false;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }

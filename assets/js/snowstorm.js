@@ -57,6 +57,7 @@ const vertexShader = `
   }`;
 
 const fragmentShader = `
+  uniform float gold;
   varying float light, kind, spin, stretch;
   varying vec2 tangent;
   void main() {
@@ -76,7 +77,8 @@ const fragmentShader = `
     } else {
       alpha = exp(-radius*radius*4.5);
     }
-    gl_FragColor = vec4(.89,.96,1., light * alpha * (1. - smoothstep(.73,1.,radius)));
+    vec3 tint = mix(vec3(.89,.96,1.),vec3(1.,.74,.25)+.55*alpha,gold);
+    gl_FragColor = vec4(tint, light * alpha * (1. - smoothstep(.73,1.,radius)));
   }`;
 
 export class Snowstorm {
@@ -87,7 +89,7 @@ export class Snowstorm {
     this.cloud = null;
   }
 
-  start(reduced, now = performance.now()) {
+  start(reduced, now = performance.now(), golden = false) {
     if (this.cloud?.visible) return 0;
     if (!this.cloud) {
       const positions = [], flakes = [];
@@ -106,13 +108,15 @@ export class Snowstorm {
       geometry.setAttribute('flake', new T.Float32BufferAttribute(flakes, 3));
       const material = new T.ShaderMaterial({
         transparent: true, depthWrite: false, vertexShader, fragmentShader,
-        uniforms: { time: { value: 0 }, scale: { value: 1 }, strength: { value: 0 }, reduced: { value: 0 } },
+        uniforms: { time: { value: 0 }, scale: { value: 1 }, strength: { value: 0 }, reduced: { value: 0 }, gold: { value: 0 } },
       });
       this.cloud = new T.Points(geometry, material);
       this.cloud.frustumCulled = false;
       this.scene.add(this.cloud);
     }
     this.started = now;
+    this.golden = golden;
+    this.cloud.material.uniforms.gold.value = golden ? 1 : 0;
     this.turn = 0;
     this.seconds = reduced ? 3 : duration;
     this.cloud.geometry.setDrawRange(0, reduced ? 680 : Infinity);
@@ -141,6 +145,7 @@ export class Snowstorm {
   }
 
   stop() {
+    this.golden = false;
     this.shine = 0;
     if (this.cloud) this.cloud.visible = false;
   }
