@@ -578,12 +578,14 @@ export class WinterScene {
     return this.styleWave.change(palette, this.motion.matches);
   }
 
-  ignite() {
+  ignite(onLit) {
     this.state.ignited = true;
+    this.onLit = onLit;
     return this.ignition.start(this.motion.matches);
   }
 
   setIgnitedImmediate(flag) {
+    this.onLit = null;
     this.state.ignited = flag;
     this.ignition.setLit(flag);
   }
@@ -788,6 +790,11 @@ export class WinterScene {
 
     this.renderer.render(this.scene, this.camera);
     this.reveal.render(this.renderer, this.camera, st, now);
+    if (this.onLit && !this.ignition.active) {
+      const done = this.onLit;
+      this.onLit = null;
+      done(this.topperNdc);
+    }
   }
 
   destroy() {
