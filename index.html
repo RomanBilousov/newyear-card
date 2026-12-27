@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>С Новым 2027 годом! — Интерактивная открытка</title>
+  <meta name="description" content="Живая 3D ASCII-ёлка со звоном настоящих рождественских колокольчиков — персональное поздравление с Новым 2027 годом." />
+  <meta name="theme-color" content="#091026" />
+
+  <!-- Open Graph / Telegram & WhatsApp Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://newyear.romanbilousov.com/" />
+  <meta property="og:title" content="С Новым 2027 годом! ✨ Живая открытка" />
+  <meta property="og:description" content="Нажми, чтобы зажечь 3D-ёлку из символов и услышать звон рождественских колокольчиков." />
+  <meta property="og:image" content="https://newyear.romanbilousov.com/assets/img/og-newyear-2027.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="С Новым 2027 годом! ✨ Живая открытка" />
+  <meta name="twitter:description" content="Зажги 3D-ёлку из символов со звоном рождественских колокольчиков." />
+  <meta name="twitter:image" content="https://newyear.romanbilousov.com/assets/img/og-newyear-2027.png" />
+
+  <link rel="icon" type="image/svg+xml" href="./assets/img/favicon.svg" />
+  <link rel="stylesheet" href="./assets/css/card.css" />
+</head>
+<body>
+  <main class="stage-root" id="stage-root">
+    <canvas id="tree-canvas" class="tree-canvas" aria-label="Интерактивная 3D ASCII-ёлка"></canvas>
+
+    <!-- Intro Screen: «Зажечь ёлку» -->
+    <section id="intro-overlay" class="intro-overlay" aria-live="polite">
+      <div class="intro-card">
+        <div class="intro-badge">
+          <span class="spark-dot"></span>
+          <span id="intro-badge-text">2027</span>
+          <span class="spark-dot"></span>
+        </div>
+        <h1 id="intro-title" class="intro-title">С наступающим 2027!</h1>
+        <p id="intro-sub" class="intro-sub">Тебе пришло живое поздравление от Ромы</p>
+        <button id="btn-ignite" type="button" class="btn-ignite">
+          <svg class="btn-ignite-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"/>
+          </svg>
+          <span id="btn-ignite-label">Зажечь ёлку</span>
+        </button>
+        <div id="intro-hint" class="intro-hint">Со звуком настоящих колокольчиков</div>
+      </div>
+    </section>
+
+    <!-- Minimalist Top Controls (visible after ignition) -->
+    <header id="top-bar" class="top-bar is-hidden">
+      <div class="glass-pill music-pill">
+        <button id="btn-music" type="button" class="icon-btn music-toggle" aria-label="Включить или выключить звук">
+          <svg id="icon-play" class="svg-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.14v14l11-7-11-7z"/>
+          </svg>
+          <span id="icon-eq" class="eq-wrap is-hidden" aria-hidden="true">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </span>
+        </button>
+        <select id="select-track" class="pill-select" aria-label="Выбор мелодии"></select>
+        <span class="pill-divider"></span>
+        <button id="btn-sound-mode" type="button" class="text-pill-btn" title="Сменить звучание">Колокольчики</button>
+      </div>
+
+      <div class="glass-pill action-pill">
+        <button id="btn-chime" type="button" class="icon-btn" title="Звякнуть колокольчиками">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+        </button>
+        <button id="btn-preset" type="button" class="icon-btn" title="Сменить стиль ёлки">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2l2 5.5L19.5 9.5 14 11.5 12 17l-2-5.5L4.5 9.5 10 7.5 12 2z"/>
+            <path d="M5 19l1 2.5L8.5 22.5 6 23.5 5 26" opacity="0.7"/>
+          </svg>
+        </button>
+        <button id="btn-toggle-note" type="button" class="text-pill-btn">Скрыть текст</button>
+      </div>
+    </header>
+
+    <!-- Bottom Greeting Card (appears gracefully after ignition) -->
+    <section id="greeting-sheet" class="greeting-sheet is-hidden" aria-live="polite">
+      <div class="greeting-glass">
+        <div class="greeting-head">
+          <h2 id="greeting-title" class="greeting-title">С Новым 2027 годом!</h2>
+          <button id="btn-minimize-note" type="button" class="mini-close" aria-label="Свернуть поздравление">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+        </div>
+        <p id="greeting-body" class="greeting-body"></p>
+        <div class="greeting-foot">
+          <div class="greeting-sign-wrap">
+            <span class="greeting-dash">—</span>
+            <span id="greeting-signature" class="greeting-signature">Рома</span>
+            <a id="greeting-site" class="greeting-site is-hidden" href="https://romanbilousov.com/" target="_blank" rel="noopener noreferrer">romanbilousov.com</a>
+          </div>
+          <span id="star-hint" class="star-hint">Крути ёлку пальцем · нажми на звезду</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Subtle Floating Pill when Greeting Sheet is collapsed -->
+    <button id="btn-restore-note" type="button" class="restore-pill glass-pill is-hidden">
+      <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span id="restore-label">Поздравление</span>
+    </button>
+  </main>
+
+  <script type="module" src="./assets/js/card-app.js"></script>
+</body>
+</html>

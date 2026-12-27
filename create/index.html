@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Конструктор открыток — newyear.romanbilousov.com</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#080e22" />
+  <link rel="icon" type="image/svg+xml" href="../assets/img/favicon.svg" />
+  <link rel="stylesheet" href="../assets/css/create.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="page-head">
+      <div>
+        <div class="head-eyebrow">Личный конструктор открыток</div>
+        <h1 class="head-title">Создать персональную ссылку</h1>
+      </div>
+      <a id="link-open-root" class="head-link" href="../" target="_blank" rel="noopener noreferrer">
+        Открыть базовую открытку ↗
+      </a>
+    </header>
+
+    <div class="layout-grid">
+      <!-- Левая колонка: форма конструктора (полностью на русском) -->
+      <section class="panel form-panel">
+        <!-- 1. Праздник -->
+        <div class="field-group">
+          <label class="field-label" for="inp-holiday">Праздник</label>
+          <div class="holiday-row">
+            <select id="inp-holiday" class="input-select"></select>
+            <span class="badge-note">Готово к новым праздникам</span>
+          </div>
+        </div>
+
+        <!-- 2. Имя получателя -->
+        <div class="field-group">
+          <div class="label-row">
+            <label class="field-label" for="inp-name">Кому (имя или обращение)</label>
+            <span class="label-hint">Оставь пустым — будет общее обращение</span>
+          </div>
+          <input id="inp-name" type="text" maxlength="64" class="input-text"
+            placeholder="Например: Мама, Діма, Олександре, Alex…" autocomplete="off" />
+        </div>
+
+        <!-- 3. Роль + Язык + Обращение -->
+        <div class="field-group">
+          <span class="field-label">Кто это (роль)</span>
+          <div id="role-group" class="seg-group seg-3"></div>
+        </div>
+
+        <div class="two-col">
+          <div class="field-group">
+            <span class="field-label">Язык открытки</span>
+            <div id="lang-group" class="seg-group seg-3"></div>
+          </div>
+
+          <div class="field-group" id="formality-wrap">
+            <span class="field-label">Обращение</span>
+            <div id="formality-group" class="seg-group seg-2">
+              <button type="button" data-formal="0" class="seg-btn">На «ты»</button>
+              <button type="button" data-formal="1" class="seg-btn">На «вы»</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Текст поздравления -->
+        <div class="field-group">
+          <div class="label-row">
+            <label class="field-label" for="inp-text">Текст поздравления</label>
+            <div class="inline-actions">
+              <button id="btn-next-variant" type="button" class="mini-btn">Другой вариант</button>
+              <button id="btn-reset-text" type="button" class="mini-btn is-hidden">Сбросить к шаблону</button>
+            </div>
+          </div>
+          <textarea id="inp-text" rows="4" maxlength="480" class="input-textarea"></textarea>
+        </div>
+
+        <!-- 5. Подпись и ссылка на сайт -->
+        <div class="two-col align-end">
+          <div class="field-group">
+            <label class="field-label" for="inp-signature">Подпись</label>
+            <input id="inp-signature" type="text" maxlength="48" class="input-text" />
+          </div>
+          <label class="check-row">
+            <input id="inp-show-site" type="checkbox" />
+            <span>Показать ссылку <strong>romanbilousov.com</strong></span>
+          </label>
+        </div>
+
+        <!-- 6. Музыка и оформление ёлки -->
+        <div class="three-col">
+          <div class="field-group">
+            <label class="field-label" for="inp-track">Мелодия</label>
+            <select id="inp-track" class="input-select"></select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="inp-sound">Звучание</label>
+            <select id="inp-sound" class="input-select"></select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="inp-preset">Стиль ёлки</label>
+            <select id="inp-preset" class="input-select"></select>
+          </div>
+        </div>
+
+        <!-- 7. Готовая ссылка и быстрая отправка -->
+        <div class="result-box">
+          <div class="label-row">
+            <span class="field-label">Готовая ссылка для отправки</span>
+            <span id="url-length" class="label-hint mono"></span>
+          </div>
+          <input id="out-url" type="text" readonly class="input-url mono" />
+
+          <div class="cta-row">
+            <button id="btn-copy-url" type="button" class="btn-primary">
+              Скопировать ссылку
+            </button>
+            <button id="btn-copy-msg" type="button" class="btn-secondary">
+              Скопировать с текстом
+            </button>
+            <a id="btn-tg-share" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+              В Telegram ↗
+            </a>
+            <a id="btn-open-preview" href="../" target="_blank" rel="noopener noreferrer" class="btn-ghost">
+              Открыть превью ↗
+            </a>
+          </div>
+          <div id="copy-toast" class="copy-toast" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Правая колонка: живое превью в рамке телефона + история ссылок -->
+      <aside class="side-col">
+        <div class="panel preview-panel">
+          <div class="preview-head">
+            <span class="panel-title">Живое превью</span>
+            <div class="seg-group seg-2 compact-seg">
+              <button id="prev-mode-intro" type="button" class="seg-btn is-active">Экран входа</button>
+              <button id="prev-mode-lit" type="button" class="seg-btn">После зажигания</button>
+            </div>
+          </div>
+          <div class="phone-frame">
+            <iframe id="preview-frame" title="Предпросмотр открытки" class="preview-iframe"></iframe>
+          </div>
+        </div>
+
+        <div class="panel history-panel">
+          <div class="preview-head">
+            <span class="panel-title">Недавние ссылки</span>
+            <button id="btn-clear-history" type="button" class="mini-btn">Очистить</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="../assets/js/create-app.js"></script>
+</body>
+</html>
