@@ -113,6 +113,9 @@ const scene = new AsciiTreeScene(document.getElementById('tree-canvas'), {
   onFireworkBurst: () => {
     audio.playFireworkSound();
   },
+  onGiftTap: () => {
+    openFortune();
+  },
 });
 scene.applyPreset(cfg.preset);
 
@@ -147,7 +150,7 @@ function syncUI() {
     restoreBtn.classList.toggle('is-hidden', noteVisible);
     btnToggleNote.textContent = noteVisible ? ui.hideCard : ui.showCard;
     const isTallDesktop = window.innerWidth >= 720 && window.innerHeight >= 680;
-    scene.setVerticalBias(noteVisible ? (isTallDesktop ? 0.41 : 0.37) : 0.49);
+    scene.setVerticalBias(noteVisible ? (isTallDesktop ? 0.36 : 0.34) : 0.44);
   }
 }
 

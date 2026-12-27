@@ -32,9 +32,9 @@ export const SOUND_OPTIONS = [
 
 export const PRESET_OPTIONS = [
   { id: 'festive', labelRu: 'Праздник', labels: { ru: 'Праздник', ua: 'Свято', en: 'Festive' } },
-  { id: 'cozy', labelRu: 'Тёплый уют', labels: { ru: 'Уют', ua: 'Затишок', en: 'Cozy Gold' } },
-  { id: 'reel', labelRu: 'Как в рилсе', labels: { ru: 'Неон', ua: 'Неон', en: 'Emerald' } },
-  { id: 'frost', labelRu: 'Ледяной неон', labels: { ru: 'Лёд', ua: 'Крига', en: 'Frost' } },
+  { id: 'cozy', labelRu: 'Тёплое золото', labels: { ru: 'Золото', ua: 'Золото', en: 'Cozy Gold' } },
+  { id: 'reel', labelRu: 'Изумруд', labels: { ru: 'Изумруд', ua: 'Смарагд', en: 'Emerald' } },
+  { id: 'frost', labelRu: 'Зимний лёд', labels: { ru: 'Лёд', ua: 'Крига', en: 'Frost' } },
 ];
 
 export const SITE_URL = 'https://romanbilousov.com/';
@@ -75,7 +75,7 @@ export const HOLIDAYS = {
         headingGeneric: 'С Новым 2027 годом!',
         hideCard: 'Скрыть текст',
         showCard: 'Поздравление',
-        starHint: 'Тапай по веткам, небу и звезде',
+        starHint: 'Тапай по веткам, подаркам, небу и звезде',
         soundOn: 'Звук',
         soundOff: 'Тихо',
         chimeBtn: 'Звякнуть',
@@ -88,7 +88,7 @@ export const HOLIDAYS = {
         wishPlaceholder: 'Напиши желание — оно улетит к звёздам…',
         wishSend: 'Отпустить в небо',
         wishSent: 'Желание отправлено в 2027 ✦',
-        ornamentToast: (n) => `Огонёк повешен на ёлку (${n})`,
+        ornamentToast: (n) => `Шарик повешен на ёлку (${n})`,
         snowGlobeToast: 'Снежный шар встряхнули ❄️',
         fortuneTitle: 'Пожелание-сюрприз на 2027',
         fortuneNext: 'Ещё одно',
@@ -108,7 +108,7 @@ export const HOLIDAYS = {
         headingGeneric: 'З Новим 2027 роком!',
         hideCard: 'Сховати текст',
         showCard: 'Привітання',
-        starHint: 'Торкайся гілок, неба та зірки',
+        starHint: 'Торкайся гілок, подарунків, неба та зірки',
         soundOn: 'Звук',
         soundOff: 'Тихо',
         chimeBtn: 'Дзвінок',
@@ -121,7 +121,7 @@ export const HOLIDAYS = {
         wishPlaceholder: 'Напиши бажання — воно полетить до зірок…',
         wishSend: 'Відпустити в небо',
         wishSent: 'Бажання відправлено у 2027 ✦',
-        ornamentToast: (n) => `Вогник повішено на ялинку (${n})`,
+        ornamentToast: (n) => `Кульку повішено на ялинку (${n})`,
         snowGlobeToast: 'Снігову кулю струсили ❄️',
         fortuneTitle: 'Побажання-сюрприз на 2027',
         fortuneNext: 'Ще одне',
@@ -141,7 +141,7 @@ export const HOLIDAYS = {
         headingGeneric: 'Happy New Year 2027!',
         hideCard: 'Hide note',
         showCard: 'Read note',
-        starHint: 'Tap branches, sky, or star',
+        starHint: 'Tap branches, gifts, sky, or star',
         soundOn: 'Sound',
         soundOff: 'Muted',
         chimeBtn: 'Chime',
