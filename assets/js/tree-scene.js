@@ -1,7 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { buildFir, height, radius } from './fir.js';
 import { garland, topper } from './lights.js';
-import { Fireworks } from './fireworks.js';
+import { Fireworks } from './fireworks.js?v=4';
+import { Snowstorm } from './snowstorm.js?v=4';
 import { gifts } from './gifts.js';
 
 const TAU = Math.PI * 2;
@@ -123,7 +124,6 @@ export class WinterScene {
       lastY: 0,
       velY: 0,
       beatPulse: 0,
-      blizzard: 0,
       ignited,
       ignition: ignited ? 1.0 : 0.0,
       userOrnaments: 0,
@@ -140,6 +140,7 @@ export class WinterScene {
     this._buildTree();
     this._buildGifts();
     this._buildSnowfall();
+    this.storm = new Snowstorm(this.scene);
 
     this.raycaster = new THREE.Raycaster();
     this.userBaubles = [];     // анимированные шарики, повешенные пользователем
@@ -150,7 +151,10 @@ export class WinterScene {
       this.pulseBeat(0.55);
     });
     this._onVisibilityChange = () => {
-      if (document.hidden) this.fireworks.clear();
+      if (document.hidden) {
+        this.fireworks.clear();
+        this.storm.stop();
+      }
     };
     document.addEventListener('visibilitychange', this._onVisibilityChange);
     this.bursts = [];          // искры от игрушек, подарков и звёзд
@@ -560,18 +564,7 @@ export class WinterScene {
   }
 
   triggerSnowGlobe() {
-    this.state.blizzard = 1.0;
-    this.snowPoints.visible = true;
-    if (!this.motion.matches) this.state.velY = Math.sign(this.state.velY || 1) * 0.14;
-    this.pulseBeat(0.85);
-    // Взбрасываем часть снежинок вверх для реального эффекта перевёрнутого снежного шара!
-    const pos = this.snowPoints.geometry.attributes.position;
-    for (let i = 0; i < this.snowCount; i += 2) {
-      this.snowVel[i * 3] = (Math.random() - 0.5) * 4.5;
-      this.snowVel[i * 3 + 1] = 1.8 + Math.random() * 2.5;
-      this.snowVel[i * 3 + 2] = (Math.random() - 0.5) * 4.5;
-    }
-    pos.needsUpdate = true;
+    return this.storm.start(this.motion.matches);
   }
 
   launchShootingStar(wishText = '') {
@@ -639,8 +632,8 @@ export class WinterScene {
     this.treeLightLow.intensity = 1 + ignition * 2 + beatPulse;
     this.treeLightMid.intensity = 1 + ignition * 2;
     this.starLight.intensity = 0.48;
-    this.snowPoints.visible = !this.motion.matches || this.state.blizzard > 0;
-    this.snowMat.opacity = this.state.blizzard > 0 ? 0.9 : this.warm ? 0.35 : 0.73;
+    this.snowPoints.visible = !this.motion.matches;
+    this.snowMat.opacity = this.warm ? 0.35 : 0.73;
   }
 
   _loop(now) {
@@ -651,7 +644,6 @@ export class WinterScene {
     const st = this.state;
 
     st.beatPulse = Math.max(0, st.beatPulse - dt * 2.1);
-    st.blizzard = Math.max(0, st.blizzard - dt * 0.25);
     if (st.ignited && st.ignition < 1.0) {
       st.ignition = Math.min(1.0, st.ignition + dt * 0.58);
     }
@@ -695,24 +687,17 @@ export class WinterScene {
       }
     }
 
-    // 3D-снегопад + физика вихря «Снежного шара»
+    this.storm.update(now, this.lights.material.uniforms.scale.value);
+
+    // Фоновый снег продолжает падать независимо от метели.
     const snowAttr = this.snowPoints.geometry.attributes.position;
     const arr = snowAttr.array;
     const windX = Math.sin(t * 0.35) * 0.25 + this.state.pointerNdcX * 0.45;
     for (let i = 0; i < this.snowCount; i++) {
       const i3 = i * 3;
-      if (st.blizzard > 0.02) {
-        // Спиральный вихрь вокруг ёлки!
-        const x = arr[i3], z = arr[i3 + 2];
-        this.snowVel[i3] += (-z * 0.9) * st.blizzard * dt;
-        this.snowVel[i3 + 2] += (x * 0.9) * st.blizzard * dt;
-        this.snowVel[i3 + 1] -= 2.4 * dt;
-      } else {
-        // Возвращаемся к спокойному падению снега
-        this.snowVel[i3] += ((windX + Math.sin(t * 0.8 + i) * 0.22) - this.snowVel[i3]) * dt * 1.5;
-        this.snowVel[i3 + 1] += (-(0.65 + (i % 7) * 0.10) - this.snowVel[i3 + 1]) * dt * 1.6;
-        this.snowVel[i3 + 2] += ((Math.cos(t * 0.7 + i) * 0.20) - this.snowVel[i3 + 2]) * dt * 1.5;
-      }
+      this.snowVel[i3] += ((windX + Math.sin(t * 0.8 + i) * 0.22) - this.snowVel[i3]) * dt * 1.5;
+      this.snowVel[i3 + 1] += (-(0.65 + (i % 7) * 0.10) - this.snowVel[i3 + 1]) * dt * 1.6;
+      this.snowVel[i3 + 2] += ((Math.cos(t * 0.7 + i) * 0.20) - this.snowVel[i3 + 2]) * dt * 1.5;
 
       arr[i3] += this.snowVel[i3] * dt;
       arr[i3 + 1] += this.snowVel[i3 + 1] * dt;
@@ -790,6 +775,7 @@ export class WinterScene {
     this._ro.disconnect();
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this.fireworks.clear();
+    this.storm.dispose();
     this.renderer.dispose();
   }
 }

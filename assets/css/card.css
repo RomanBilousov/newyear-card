@@ -197,6 +197,17 @@ body:not(.lit) .svg-icon { width: 22px; height: 22px; stroke-width: 1.35; }
   transition: background-color 140ms ease, transform 100ms ease;
 }
 
+.effect-label { display: none; }
+@media (min-width: 1080px) and (aspect-ratio >= 1.05) {
+  .effect-label { display: inline; font-size: 13px; font-weight: 500; }
+  .action-pill .icon-btn:has(.effect-label) {
+    width: auto;
+    padding: 0 12px;
+    gap: 7px;
+    white-space: nowrap;
+  }
+}
+
 .icon-btn:hover {
   background: rgba(148, 186, 255, 0.22);
 }

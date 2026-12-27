@@ -7,8 +7,8 @@ import {
   TRACK_OPTIONS,
 } from './holidays.js?v=2';
 import { readConfigFromLocation, resolveCardText } from './codec.js?v=2';
-import { BellsAudioEngine } from './bells-audio.js?v=3';
-import { WinterScene } from './tree-scene.js?v=3';
+import { BellsAudioEngine } from './bells-audio.js?v=4';
+import { WinterScene } from './tree-scene.js?v=4';
 
 const params = new URLSearchParams(window.location.search);
 const isPreviewLit = params.get('preview') === 'lit';
@@ -56,8 +56,11 @@ siteLink.classList.toggle('is-hidden', !cfg.showSite);
 
 document.getElementById('star-hint').textContent = ui.starHint;
 document.getElementById('restore-label').textContent = ui.showCard;
-document.getElementById('btn-firework').title = ui.fireworkBtn;
-document.getElementById('btn-snowglobe').title = ui.snowGlobeBtn;
+for (const [id, label] of [['btn-firework', ui.fireworkBtn], ['btn-snowglobe', ui.snowGlobeBtn]]) {
+  const button = document.getElementById(id);
+  button.title = label;
+  button.querySelector('span').textContent = label;
+}
 document.getElementById('btn-wish').title = ui.wishBtn;
 document.getElementById('btn-fortune').title = ui.fortuneBtn;
 document.getElementById('btn-preset').title = ui.styleBtn;
@@ -99,6 +102,10 @@ const audio = new BellsAudioEngine({
 audio.setTrack(cfg.track, false);
 audio.setSoundMode(cfg.sound);
 
+function effectsAudible() {
+  return !isPreviewIntro && !isPreviewLit && (!ignited || audio.playing);
+}
+
 const scene = new WinterScene(canvas, {
   ignited: isPreviewLit,
   setting: cfg.setting,
@@ -114,7 +121,7 @@ const scene = new WinterScene(canvas, {
     }
   },
   onFireworkSound: (phase, pan, duration) => {
-    if (!isPreviewIntro && !isPreviewLit && (!ignited || audio.playing)) {
+    if (effectsAudible()) {
       audio.playFireworkSound(phase, pan, duration);
     }
   },
@@ -169,9 +176,8 @@ function igniteCard() {
 
 function triggerSnowGlobeAction() {
   closePopovers();
-  scene.triggerSnowGlobe();
-  if (ignited) audio.playSnowGlobeSound();
-  showFxToast(ui.snowGlobeToast);
+  const duration = scene.triggerSnowGlobe();
+  if (duration && effectsAudible()) audio.playSnowGlobeSound(duration);
 }
 
 function openFortune() {
@@ -184,6 +190,10 @@ function openFortune() {
   if (ignited) audio.ringOrnamentBell(0.75);
   scene.spawnSparkBurst();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) audio.stopWind();
+});
 
 // Основные действия
 document.getElementById('btn-ignite').addEventListener('click', igniteCard);

@@ -231,6 +231,7 @@ export class BellsAudioEngine {
     this.dry = null;
     this.reverbSend = null;
     this.noiseBuf = null;
+    this.wind = null;
     this.playing = false;
     this.trackId = 'shchedryk';
     this.soundMode = 'bells';
@@ -659,16 +660,69 @@ export class BellsAudioEngine {
     }
   }
 
-  /** Встряхивание снежного шара: перезвон бубенцов и восходящее арпеджио */
-  playSnowGlobeSound() {
+  playSnowGlobeSound(duration) {
     const now = this._ensureUnlocked();
     if (now === null) return;
-    this.triggerNote(now + 0.01, 0, 0.25, 'bell', 0.85, true);
-    this.triggerNote(now + 0.14, 0, 0.25, 'bell', 0.70, true);
-    this.triggerNote(now + 0.28, 0, 0.25, 'bell', 0.55, true);
-    [79, 81, 83, 86, 91].forEach((m, i) => {
-      this.triggerNote(now + 0.03 + i * 0.06, m, 1.4, 'harp', 0.58, true);
-    });
+    this.stopWind();
+    const ac = this.ctx;
+    const bus = ac.createGain();
+    bus.connect(this.dry);
+    const sources = [];
+    this.wind = { bus, sources };
+    // У длинного шума нет заметного повтора короткого буфера ударов.
+    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * duration), ac.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+    // Низкий гул, свист на двух расстояниях и шорох пролетающего снега.
+    const layer = (type, hz, q, volume, side) => {
+      const source = ac.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const filter = ac.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      const gain = ac.createGain();
+      const pan = ac.createStereoPanner?.();
+      source.connect(filter).connect(gain);
+      if (pan) gain.connect(pan).connect(bus);
+      else gain.connect(bus);
+      const count = 161;
+      const frequencies = new Float32Array(count);
+      const levels = new Float32Array(count);
+      const positions = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        const u = i / (count - 1);
+        const t = u * 8;
+        const gust = .7 - .21 * Math.cos(2.4*t + side*.48) + .08 * Math.sin(5*t + side);
+        const swell = Math.min(1, u * 6, (1 - u) * 3);
+        levels[i] = volume * gust * swell * (duration < 4 ? .55 : 1);
+        frequencies[i] = hz * (.51 + .63*gust + .11*Math.sin(1.7*t + side)) * (.7 + .3*swell);
+        positions[i] = .31 * side + .47 * Math.sin(3.6*t + side*.8) * swell;
+      }
+      gain.gain.setValueCurveAtTime(levels, now, duration);
+      filter.frequency.setValueCurveAtTime(frequencies, now, duration);
+      pan?.pan.setValueCurveAtTime(positions, now, duration);
+      source.start(now, Math.random() * duration);
+      source.stop(now + duration);
+      sources.push(source);
+    };
+    layer('lowpass', 310, 1, .83, 0);
+    layer('bandpass', 475, 15, .94, -.8);
+    layer('bandpass', 780, 23, .44, .8);
+    layer('bandpass', 2750, 1.25, .12, .5);
+    sources[0].onended = () => {
+      bus.disconnect();
+      if (this.wind?.bus === bus) this.wind = null;
+    };
+  }
+
+  stopWind() {
+    if (!this.wind) return;
+    const now = this.ctx.currentTime;
+    this.wind.bus.gain.setTargetAtTime(0, now, .02);
+    for (const source of this.wind.sources) source.stop(now + .1);
+    this.wind = null;
   }
 
   /** Отправка желания к звёздам: восходящий хрустальный каскад */
@@ -718,6 +772,7 @@ export class BellsAudioEngine {
   }
 
   stop() {
+    this.stopWind();
     this.playing = false;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (this.ctx && this.master) {

@@ -81,7 +81,8 @@ const fragmentShader = `
     float r = length(p);
     float halo = .58 * exp(-4.8 * r) + 1.75 * exp(-70. * r * r);
     float rays = flare * exp(-50. * min(p.x, p.y) - 4. * r);
-    gl_FragColor = vec4(light * (halo + rays), 1. - smoothstep(.65, 1., r));
+    vec3 glow = light * (halo + rays) * (1. - smoothstep(.65, 1., r));
+    gl_FragColor = vec4(glow, min(1., max(glow.r, max(glow.g, glow.b))));
   }`;
 
 function particles(shell, reduced) {
@@ -177,10 +178,10 @@ export class Fireworks {
     const radius = at(.5, .5).distanceTo(at(.5, .5 - .32 * Math.min(1, camera.aspect))) * (reduced ? .7 : 1);
     const flight = .91 + Math.random() * .19;
     const material = new T.ShaderMaterial({
-      // Добавляем свет поверх прозрачного холста, сохраняя видимость фоновой фотографии.
+      // Суммируем свет и сохраняем покрытие искр при наложении холста на фото.
       transparent: true, depthWrite: false, blending: T.CustomBlending,
-      blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
-      blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+      blendSrc: T.OneFactor, blendDst: T.OneFactor,
+      blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
       vertexShader, fragmentShader,
       uniforms: {
         time: { value: -flight }, flight: { value: flight },
